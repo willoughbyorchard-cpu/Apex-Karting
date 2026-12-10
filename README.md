@@ -1,23 +1,25 @@
 # Apex Karting
 
-A Godot 4 Senior Rotax-style karting simulator prototype.
+A Godot 4 karting simulator prototype.
 
-## Current build
-- Keyboard driving: W/Up throttle, S/Down brake, A/Left and D/Right steering, Space rear-lock test, R reset.
-- Procedurally modelled kart with chassis, seat, driver, helmet, steering wheel, engine, exhaust, chain guard and tyres.
-- A bespoke technical club circuit inspired by the character of Whilton Mill, with kerbs, track markings, paddock buildings, grass and trees. It is not a surveyed or dimensionally accurate Whilton Mill recreation.
-- Chase camera, speed/RPM/session HUD and four live tyre-temperature indicators.
+## Controls
+- W / Up: throttle
+- S / Down: brake
+- A / Left: steer left
+- D / Right: steer right
+- R: reset
+
+## Current prototype
+- CharacterBody-based vehicle movement for predictable, responsive keyboard driving.
+- Procedural Senior Rotax-inspired kart, driver, seat, steering wheel, engine and exhaust.
+- Procedural fictional club circuit inspired by Whilton Mill, asphalt surface, painted edges, kerbs, grass, trees and paddock buildings.
+- Chase camera, speed/RPM/session HUD and four tyre-temperature indicators.
 
 ## Run
-1. Install Godot 4.3 or newer (standard build, not .NET).
-2. Download or clone this repository.
-3. Import `project.godot` in Godot 4 and press F5.
+Use Godot 4.3 or newer. Import `project.godot` and press F6/F5.
 
-## Important simulation limits
-This is an evolving prototype, not a validated Senior Rotax simulator. The kart geometry is assembled from simple 3D primitives. Tyre temperatures are illustrative estimates driven by slip and speed, not a thermodynamic tyre model. Vehicle parameters and handling need calibration against real telemetry. The circuit is fictional and Whilton-inspired, not a scan or accurate replica.
+## Important limits
+This is a playable visual/handling prototype, not a validated Senior Rotax simulator. The circuit is fictional and not a surveyed Whilton Mill replica. Tyre temperatures are illustrative estimates, not a calibrated thermal model. Physics values require validation against measured kart telemetry.
 
-## Next priorities
-- Accurate surveyed Whilton Mill layout and elevation data, subject to permission/licensing.
-- Proper kart chassis/driver assets and materials.
-- Load-sensitive combined-slip tyres, Rotax engine curve, sprocket ratio and drivetrain calibration.
-- Telemetry logging, wheel/pedal support and force feedback.
+## Automated validation
+GitHub Actions runs a headless Godot import/parse check on pushes and pull requests. A clean import verifies project/script loading, not driving feel or simulation accuracy.

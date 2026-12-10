@@ -1,440 +1,391 @@
 extends Node3D
 
-const KartPhysics = preload("res://scripts/kart_physics.gd")
+const KartScript = preload("res://scripts/kart_physics.gd")
 
 var kart: ApexKartPhysics
 var camera: Camera3D
+var track_points: Array[Vector3] = []
 var speed_label: Label
 var rpm_label: Label
-var gear_label: Label
-var lap_label: Label
-var tire_labels: Array[Label] = []
-var tire_bars: Array[ProgressBar] = []
-var track_points: Array[Vector3] = []
-var track_width: float = 9.0
-var race_time: float = 0.0
+var input_label: Label
+var session_label: Label
+var tyre_labels: Array[Label] = []
+var tyre_bars: Array[ProgressBar] = []
+var session_seconds := 0.0
+const TRACK_WIDTH := 8.0
 
 func _ready() -> void:
-	_setup_input()
-	_create_environment()
+	_create_world()
+	_create_ground()
 	_create_track()
 	_create_kart()
 	_create_camera()
 	_create_hud()
 
 func _process(delta: float) -> void:
-	if is_instance_valid(kart):
-		race_time += delta
-		_update_camera(delta)
-		_update_hud()
-	if Input.is_action_just_pressed("reset_kart") and is_instance_valid(kart):
+	if kart == null:
+		return
+	session_seconds += delta
+	_update_camera(delta)
+	_update_hud()
+	if Input.is_key_pressed(KEY_R):
 		kart.reset_vehicle(_starting_transform())
 
-func _setup_input() -> void:
-	for action in ["throttle", "brake", "steer_left", "steer_right", "handbrake", "reset_kart"]:
-		if not InputMap.has_action(action):
-			InputMap.add_action(action)
-	_add_key_action("throttle", KEY_W)
-	_add_key_action("throttle", KEY_UP)
-	_add_key_action("brake", KEY_S)
-	_add_key_action("brake", KEY_DOWN)
-	_add_key_action("steer_left", KEY_A)
-	_add_key_action("steer_left", KEY_LEFT)
-	_add_key_action("steer_right", KEY_D)
-	_add_key_action("steer_right", KEY_RIGHT)
-	_add_key_action("handbrake", KEY_SPACE)
-	_add_key_action("reset_kart", KEY_R)
-
-func _add_key_action(action_name: String, key_code: Key) -> void:
-	var event := InputEventKey.new()
-	event.keycode = key_code
-	event.physical_keycode = key_code
-	if not InputMap.action_has_event(action_name, event):
-		InputMap.action_add_event(action_name, event)
-
-func _create_environment() -> void:
+func _create_world() -> void:
 	var world := WorldEnvironment.new()
-	var environment := Environment.new()
-	environment.background_mode = Environment.BG_SKY
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.20, 0.38, 0.62)
-	sky_material.sky_horizon_color = Color(0.72, 0.80, 0.88)
-	sky_material.ground_bottom_color = Color(0.12, 0.16, 0.12)
-	sky_material.ground_horizon_color = Color(0.48, 0.55, 0.43)
-	sky.sky_material = sky_material
-	environment.sky = sky
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.65
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	world.environment = environment
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.20, 0.36, 0.56)
+	sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.82)
+	sky_mat.ground_bottom_color = Color(0.10, 0.14, 0.10)
+	sky_mat.ground_horizon_color = Color(0.42, 0.48, 0.39)
+	sky.sky_material = sky_mat
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.7
+	world.environment = env
 	add_child(world)
-
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
+	sun.rotation_degrees = Vector3(-48.0, -28.0, 0.0)
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
 	add_child(sun)
 
+func _create_ground() -> void:
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(260.0, 260.0)
+	plane.size = Vector2(320.0, 260.0)
 	ground.mesh = plane
-	ground.position.y = -0.16
-	ground.material_override = _material(Color(0.19, 0.32, 0.16), 1.0)
+	ground.position.y = -0.28
+	ground.material_override = _mat(Color(0.16, 0.27, 0.13), 1.0)
 	add_child(ground)
-
-	var ground_body := StaticBody3D.new()
-	var shape_node := CollisionShape3D.new()
+	var body := StaticBody3D.new()
+	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(260.0, 0.3, 260.0)
-	shape_node.shape = shape
-	shape_node.position.y = -0.16
-	ground_body.add_child(shape_node)
-	add_child(ground_body)
+	shape.size = Vector3(320.0, 0.5, 260.0)
+	collision.shape = shape
+	collision.position.y = -0.28
+	body.add_child(collision)
+	add_child(body)
 
 func _create_track() -> void:
-	# Fictional club circuit inspired by Whilton Mill; not surveyed geometry.
-	var raw_points: Array[Vector3] = [
-		Vector3(-31, 0, 22), Vector3(-13, 0, 22), Vector3(1, 0, 21),
-		Vector3(13, 0, 17), Vector3(22, 0, 8), Vector3(23, 0, -2),
-		Vector3(17, 0, -11), Vector3(5, 0, -14), Vector3(-5, 0, -11),
-		Vector3(-10, 0, -3), Vector3(-18, 0, -2), Vector3(-25, 0, -8),
-		Vector3(-31, 0, -4), Vector3(-34, 0, 7), Vector3(-31, 0, 22)
+	# A fictional, Whilton-inspired club circuit. Not surveyed track data.
+	var anchors: Array[Vector3] = [
+		Vector3(-36, 0, 22), Vector3(-17, 0, 22), Vector3(0, 0, 21),
+		Vector3(14, 0, 17), Vector3(24, 0, 7), Vector3(25, 0, -5),
+		Vector3(18, 0, -15), Vector3(5, 0, -17), Vector3(-7, 0, -12),
+		Vector3(-11, 0, -4), Vector3(-20, 0, -2), Vector3(-28, 0, -9),
+		Vector3(-35, 0, -3), Vector3(-38, 0, 9)
 	]
-	track_points = _smooth_loop(raw_points, 5)
-	var road_vertices := PackedVector3Array()
-	var road_indices := PackedInt32Array()
-	var edge_left := PackedVector3Array()
-	var edge_right := PackedVector3Array()
+	track_points = _catmull_rom_loop(anchors, 8)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(track_points.size()):
-		var point := track_points[i]
+		var p := track_points[i]
 		var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
 		var side := Vector3(-tangent.z, 0.0, tangent.x)
-		var left := point + side * track_width * 0.5
-		var right := point - side * track_width * 0.5
-		left.y = 0.015
-		right.y = 0.015
-		edge_left.append(left)
-		edge_right.append(right)
-		road_vertices.append(left)
-		road_vertices.append(right)
-	for i in range(track_points.size()):
-		var a := i * 2
-		var b := a + 1
-		var c := ((i + 1) % track_points.size()) * 2
-		var d := c + 1
-		road_indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
-	var road_mesh := ArrayMesh.new()
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = road_vertices
-	arrays[Mesh.ARRAY_INDEX] = road_indices
-	road_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var left := p + side * TRACK_WIDTH * 0.5
+		var right := p - side * TRACK_WIDTH * 0.5
+		var next_p := track_points[(i + 1) % track_points.size()]
+		var next_tangent := (track_points[(i + 2) % track_points.size()] - p).normalized()
+		var next_side := Vector3(-next_tangent.z, 0.0, next_tangent.x)
+		var next_left := next_p + next_side * TRACK_WIDTH * 0.5
+		var next_right := next_p - next_side * TRACK_WIDTH * 0.5
+		_add_road_triangle(st, left, right, next_left)
+		_add_road_triangle(st, right, next_right, next_left)
 	var road := MeshInstance3D.new()
-	road.mesh = road_mesh
-	road.material_override = _material(Color(0.075, 0.082, 0.09), 0.94)
+	road.mesh = st.commit()
+	var asphalt := _mat(Color(0.075, 0.082, 0.09), 0.96)
+	asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	road.material_override = asphalt
+	road.position.y = 0.025
 	add_child(road)
-	add_child(_make_line(edge_left, Color(0.92, 0.92, 0.86)))
-	add_child(_make_line(edge_right, Color(0.92, 0.92, 0.86)))
-	for i in range(0, track_points.size(), 3):
-		_add_kerb(edge_left[i], track_points[i], Color(0.86, 0.13, 0.10))
-		_add_kerb(edge_right[i], track_points[i], Color(0.86, 0.13, 0.10))
-	_add_track_markings()
-	_add_paddock_buildings()
+	_add_track_edges()
+	_add_kerbs()
+	_add_start_line()
+	_add_paddock()
 	_add_trees()
 
-func _smooth_loop(points: Array[Vector3], subdivisions: int) -> Array[Vector3]:
-	var result: Array[Vector3] = []
-	var count := points.size()
-	for i in range(count):
-		var p0 := points[(i - 1 + count) % count]
+func _add_road_triangle(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	st.set_normal(Vector3.UP)
+	st.add_vertex(a)
+	st.set_normal(Vector3.UP)
+	st.add_vertex(b)
+	st.set_normal(Vector3.UP)
+	st.add_vertex(c)
+
+func _catmull_rom_loop(points: Array[Vector3], subdivisions: int) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var n := points.size()
+	for i in range(n):
+		var p0 := points[(i - 1 + n) % n]
 		var p1 := points[i]
-		var p2 := points[(i + 1) % count]
-		var p3 := points[(i + 2) % count]
-		for step in range(subdivisions):
-			var t := float(step) / float(subdivisions)
+		var p2 := points[(i + 1) % n]
+		var p3 := points[(i + 2) % n]
+		for j in range(subdivisions):
+			var t := float(j) / float(subdivisions)
 			var t2 := t * t
 			var t3 := t2 * t
-			result.append(0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3))
-	return result
+			var p := 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0*p0 - 5.0*p1 + 4.0*p2 - p3)*t2 + (-p0 + 3.0*p1 - 3.0*p2 + p3)*t3)
+			out.append(p)
+	return out
 
-func _make_line(points: PackedVector3Array, color: Color) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	var line := ImmediateMesh.new()
-	line.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
-	for point in points:
-		line.surface_add_vertex(point + Vector3.UP * 0.025)
-	line.surface_end()
-	node.mesh = line
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	node.material_override = mat
-	return node
+func _add_track_edges() -> void:
+	for side_sign in [-1.0, 1.0]:
+		for i in range(track_points.size()):
+			var p := track_points[i]
+			var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
+			var side := Vector3(-tangent.z, 0.0, tangent.x) * side_sign
+			var segment := MeshInstance3D.new()
+			var mesh := BoxMesh.new()
+			mesh.size = Vector3(0.16, 0.035, (track_points[(i + 1) % track_points.size()] - p).length() + 0.12)
+			segment.mesh = mesh
+			segment.position = (p + track_points[(i + 1) % track_points.size()]) * 0.5 + side * (TRACK_WIDTH * 0.5 - 0.08) + Vector3.UP * 0.06
+			segment.rotation.y = atan2(tangent.x, tangent.z)
+			segment.material_override = _mat(Color(0.88, 0.88, 0.82))
+			add_child(segment)
 
-func _add_kerb(edge_point: Vector3, centre: Vector3, color: Color) -> void:
+func _add_kerbs() -> void:
+	for i in range(0, track_points.size(), 5):
+		for sign_side in [-1.0, 1.0]:
+			var p := track_points[i]
+			var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
+			var side := Vector3(-tangent.z, 0.0, tangent.x) * sign_side
+			var kerb := MeshInstance3D.new()
+			var mesh := BoxMesh.new()
+			mesh.size = Vector3(2.2, 0.10, 0.72)
+			kerb.mesh = mesh
+			kerb.position = p + side * (TRACK_WIDTH * 0.5 + 0.18) + Vector3.UP * 0.07
+			kerb.rotation.y = atan2(tangent.x, tangent.z)
+			kerb.material_override = _mat(Color(0.82, 0.10, 0.075))
+			add_child(kerb)
+
+func _add_start_line() -> void:
+	var p := track_points[0]
+	var tangent := (track_points[1] - track_points[0]).normalized()
+	var line := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(TRACK_WIDTH - 0.25, 0.025, 0.24)
+	line.mesh = mesh
+	line.position = p + Vector3.UP * 0.06
+	line.rotation.y = atan2(tangent.x, tangent.z)
+	line.material_override = _mat(Color(0.95, 0.95, 0.9))
+	add_child(line)
+
+func _add_paddock() -> void:
+	_add_building(Vector3(-25, 0, 34), Vector3(18, 4.0, 7), Color(0.24, 0.27, 0.30))
+	_add_building(Vector3(2, 0, 35), Vector3(13, 3.3, 6), Color(0.66, 0.68, 0.66))
+	_add_building(Vector3(30, 0, 25), Vector3(9, 3.0, 8), Color(0.22, 0.25, 0.28))
+
+func _add_building(pos: Vector3, size: Vector3, color: Color) -> void:
 	var node := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(1.7, 0.12, 0.65)
+	mesh.size = size
 	node.mesh = mesh
-	node.position = edge_point + Vector3.UP * 0.07
-	var direction := Vector2(centre.x - edge_point.x, centre.z - edge_point.z)
-	node.rotation.y = atan2(direction.x, direction.y)
-	node.material_override = _material(color, 0.8)
-	add_child(node)
-
-func _add_track_markings() -> void:
-	var node := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.22, 0.025, track_width - 0.8)
-	node.mesh = mesh
-	node.position = Vector3(-25.0, 0.045, 22.0)
-	node.material_override = _material(Color(0.95, 0.95, 0.9), 0.8)
-	add_child(node)
-
-func _add_paddock_buildings() -> void:
-	_add_building(Vector3(-25, 0, 34), Vector3(18, 4.5, 7), Color(0.22, 0.25, 0.29))
-	_add_building(Vector3(4, 0, 34), Vector3(12, 3.5, 6), Color(0.72, 0.73, 0.70))
-	_add_building(Vector3(28, 0, 25), Vector3(10, 3, 8), Color(0.18, 0.22, 0.27))
-
-func _add_building(position: Vector3, dimensions: Vector3, color: Color) -> void:
-	var node := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = dimensions
-	node.mesh = mesh
-	node.position = position + Vector3.UP * dimensions.y * 0.5
-	node.material_override = _material(color, 0.9)
+	node.position = pos + Vector3.UP * size.y * 0.5
+	node.material_override = _mat(color)
 	add_child(node)
 
 func _add_trees() -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 82741
-	for i in range(95):
-		var candidate := Vector3(rng.randf_range(-62.0, 62.0), 0.0, rng.randf_range(-48.0, 52.0))
-		if _distance_to_track(candidate) < 11.0:
+	rng.seed = 4127
+	for i in range(100):
+		var pos := Vector3(rng.randf_range(-72, 65), 0, rng.randf_range(-55, 60))
+		if _distance_to_track(pos) < 13.0:
 			continue
-		_add_tree(candidate, rng.randf_range(0.75, 1.35), rng)
+		var trunk := MeshInstance3D.new()
+		var trunk_mesh := CylinderMesh.new()
+		trunk_mesh.top_radius = 0.12
+		trunk_mesh.bottom_radius = 0.20
+		trunk_mesh.height = 1.8
+		trunk.mesh = trunk_mesh
+		trunk.position = pos + Vector3.UP * 0.9
+		trunk.material_override = _mat(Color(0.24, 0.15, 0.09))
+		add_child(trunk)
+		var crown := MeshInstance3D.new()
+		var crown_mesh := SphereMesh.new()
+		crown_mesh.radius = 1.25
+		crown_mesh.height = 2.5
+		crown.mesh = crown_mesh
+		crown.position = pos + Vector3.UP * 2.35
+		crown.material_override = _mat(Color(0.10, rng.randf_range(0.23, 0.31), 0.11))
+		add_child(crown)
 
-func _distance_to_track(point: Vector3) -> float:
-	var best := 9999.0
-	for track_point in track_points:
-		best = minf(best, Vector2(point.x - track_point.x, point.z - track_point.z).length())
+func _distance_to_track(pos: Vector3) -> float:
+	var best := 99999.0
+	for p in track_points:
+		best = minf(best, Vector2(pos.x - p.x, pos.z - p.z).length())
 	return best
 
-func _add_tree(position: Vector3, scale_factor: float, rng: RandomNumberGenerator) -> void:
-	var trunk := MeshInstance3D.new()
-	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.16 * scale_factor
-	trunk_mesh.bottom_radius = 0.24 * scale_factor
-	trunk_mesh.height = 2.0 * scale_factor
-	trunk.mesh = trunk_mesh
-	trunk.position = position + Vector3.UP * scale_factor
-	trunk.material_override = _material(Color(0.25, 0.15, 0.08))
-	add_child(trunk)
-	var crown := MeshInstance3D.new()
-	var crown_mesh := SphereMesh.new()
-	crown_mesh.radius = 1.25 * scale_factor
-	crown_mesh.height = 2.5 * scale_factor
-	crown.mesh = crown_mesh
-	crown.position = position + Vector3.UP * 2.4 * scale_factor
-	crown.material_override = _material(Color(0.12, 0.28 + rng.randf() * 0.08, 0.12))
-	add_child(crown)
-
 func _starting_transform() -> Transform3D:
-	var direction := (track_points[1] - track_points[0]).normalized()
-	var yaw := atan2(-direction.x, -direction.z)
-	return Transform3D(Basis(Vector3.UP, yaw), Vector3(-27.0, 0.68, 22.0))
+	var forward := (track_points[1] - track_points[0]).normalized()
+	var yaw := atan2(-forward.x, -forward.z)
+	return Transform3D(Basis(Vector3.UP, yaw), track_points[0] + Vector3.UP * 0.02)
 
 func _create_kart() -> void:
-	kart = KartPhysics.new() as ApexKartPhysics
-	kart.mass = 165.0
-	kart.transform = _starting_transform()
-	kart.continuous_cd = true
-	kart.linear_damp = 0.02
-	kart.angular_damp = 1.1
-	var collision := CollisionShape3D.new()
+	kart = KartScript.new() as ApexKartPhysics
+	kart.name = "SeniorRotaxKart"
+	var shape_node := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(1.05, 0.42, 1.85)
-	collision.shape = shape
-	collision.position.y = 0.16
-	kart.add_child(collision)
-	_add_kart_meshes()
+	shape.size = Vector3(1.05, 0.52, 1.78)
+	shape_node.shape = shape
+	shape_node.position.y = 0.28
+	kart.add_child(shape_node)
+	_build_kart_model()
+	kart.reset_vehicle(_starting_transform())
 	add_child(kart)
 
-func _add_kart_meshes() -> void:
-	_add_box(kart, Vector3(0, 0.02, 0.05), Vector3(0.72, 0.12, 1.42), Color(0.78, 0.035, 0.025))
-	_add_box(kart, Vector3(0, 0.10, -0.80), Vector3(0.72, 0.10, 0.42), Color(0.92, 0.92, 0.88))
-	_add_box(kart, Vector3(0, 0.08, 0.93), Vector3(0.9, 0.11, 0.22), Color(0.78, 0.035, 0.025))
-	for side in [-1.0, 1.0]:
-		_add_cylinder(kart, Vector3(side * 0.37, -0.03, 0.0), Vector3(0.07, 0.07, 1.72), Color(0.72, 0.74, 0.76))
-		_add_tire(kart, side * 0.59, -0.62, true)
-		_add_tire(kart, side * 0.59, 0.67, false)
-	_add_box(kart, Vector3(0, 0.36, 0.31), Vector3(0.48, 0.12, 0.56), Color(0.045, 0.055, 0.065))
-	_add_box(kart, Vector3(0, 0.58, 0.52), Vector3(0.46, 0.58, 0.14), Color(0.055, 0.065, 0.075))
-	_add_sphere(kart, Vector3(0, 0.82, 0.02), Vector3(0.32, 0.42, 0.25), Color(0.92, 0.12, 0.055))
-	_add_sphere(kart, Vector3(0, 1.13, -0.04), Vector3(0.22, 0.23, 0.22), Color(0.94, 0.70, 0.48))
-	_add_sphere(kart, Vector3(0, 1.39, -0.08), Vector3(0.27, 0.28, 0.27), Color(0.94, 0.12, 0.025))
-	_add_box(kart, Vector3(0, 1.36, -0.31), Vector3(0.36, 0.12, 0.06), Color(0.07, 0.12, 0.16))
-	for side in [-1.0, 1.0]:
-		_add_cylinder(kart, Vector3(side * 0.24, 0.78, -0.12), Vector3(0.10, 0.10, 0.53), Color(0.92, 0.12, 0.055))
-		_add_sphere(kart, Vector3(side * 0.25, 0.65, -0.39), Vector3(0.09, 0.09, 0.09), Color(0.08, 0.08, 0.09))
-	_add_cylinder(kart, Vector3(0, 0.62, -0.48), Vector3(0.045, 0.045, 0.42), Color(0.16, 0.17, 0.18))
-	_add_torus(kart, Vector3(0, 0.73, -0.68), 0.22, 0.035, Color(0.08, 0.08, 0.09))
-	_add_box(kart, Vector3(0.42, 0.30, 0.63), Vector3(0.38, 0.38, 0.48), Color(0.55, 0.57, 0.59))
-	_add_cylinder(kart, Vector3(0.42, 0.30, 0.40), Vector3(0.28, 0.28, 0.16), Color(0.28, 0.30, 0.32))
-	_add_cylinder(kart, Vector3(0.62, 0.18, 0.70), Vector3(0.10, 0.10, 0.58), Color(0.62, 0.64, 0.66))
-	_add_cylinder(kart, Vector3(0.20, 0.16, 0.69), Vector3(0.05, 0.05, 0.58), Color(0.78, 0.66, 0.20))
-	_add_box(kart, Vector3(0.42, 0.53, 0.64), Vector3(0.18, 0.08, 0.20), Color(0.08, 0.09, 0.10))
+func _build_kart_model() -> void:
+	# Kart forward is local -Z; engine and axle are at the rear (+Z).
+	_box(kart, Vector3(0, 0.16, 0.0), Vector3(0.72, 0.10, 1.65), Color(0.78, 0.035, 0.025))
+	_box(kart, Vector3(0, 0.19, -0.72), Vector3(0.78, 0.12, 0.30), Color(0.92, 0.92, 0.88))
+	_box(kart, Vector3(0, 0.18, 0.88), Vector3(0.88, 0.12, 0.22), Color(0.78, 0.035, 0.025))
+	for x in [-0.60, 0.60]:
+		_cylinder(kart, Vector3(x, 0.23, -0.57), Vector3(0.42, 0.42, 0.18), Color(0.025, 0.027, 0.03), true)
+		_cylinder(kart, Vector3(x, 0.23, 0.66), Vector3(0.49, 0.49, 0.22), Color(0.025, 0.027, 0.03), true)
+		_cylinder(kart, Vector3(x * 0.72, 0.13, 0.05), Vector3(0.06, 0.06, 1.65), Color(0.66, 0.68, 0.70))
+	# Seat, driver torso, arms, helmet and visor.
+	_box(kart, Vector3(0, 0.34, 0.31), Vector3(0.48, 0.14, 0.55), Color(0.045, 0.052, 0.06))
+	_box(kart, Vector3(0, 0.53, 0.53), Vector3(0.46, 0.48, 0.13), Color(0.045, 0.052, 0.06))
+	_sphere(kart, Vector3(0, 0.66, 0.02), Vector3(0.39, 0.46, 0.31), Color(0.86, 0.09, 0.035))
+	_sphere(kart, Vector3(0, 0.98, -0.09), Vector3(0.30, 0.31, 0.29), Color(0.92, 0.12, 0.025))
+	_box(kart, Vector3(0, 0.98, -0.34), Vector3(0.28, 0.11, 0.035), Color(0.06, 0.10, 0.14))
+	for s in [-1.0, 1.0]:
+		_cylinder(kart, Vector3(s * 0.20, 0.60, -0.10), Vector3(0.11, 0.11, 0.48), Color(0.86, 0.09, 0.035))
+	# Steering column and wheel in front of driver.
+	_cylinder(kart, Vector3(0, 0.55, -0.48), Vector3(0.045, 0.045, 0.38), Color(0.18, 0.19, 0.20))
+	_torus(kart, Vector3(0, 0.70, -0.67), 0.20, 0.032, Color(0.055, 0.06, 0.065))
+	# Rotax-style rear power unit, exhaust and chain/axle details.
+	_box(kart, Vector3(0.39, 0.36, 0.66), Vector3(0.40, 0.43, 0.47), Color(0.48, 0.50, 0.52))
+	_cylinder(kart, Vector3(0.39, 0.36, 0.42), Vector3(0.28, 0.28, 0.16), Color(0.23, 0.25, 0.27))
+	_cylinder(kart, Vector3(0.63, 0.24, 0.76), Vector3(0.09, 0.09, 0.58), Color(0.58, 0.60, 0.62))
+	_cylinder(kart, Vector3(0.19, 0.22, 0.72), Vector3(0.05, 0.05, 0.58), Color(0.76, 0.65, 0.22))
+	_box(kart, Vector3(0.39, 0.60, 0.65), Vector3(0.17, 0.08, 0.18), Color(0.08, 0.09, 0.10))
 
-func _add_tire(parent: Node3D, x: float, z: float, front: bool) -> void:
-	var tire := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.235 if front else 0.255
-	mesh.bottom_radius = mesh.top_radius
-	mesh.height = 0.17 if front else 0.22
-	tire.mesh = mesh
-	tire.rotation.z = PI / 2.0
-	tire.position = Vector3(x, -0.12, z)
-	tire.material_override = _material(Color(0.035, 0.038, 0.04), 0.98)
-	parent.add_child(tire)
-	var hub := MeshInstance3D.new()
-	var hub_mesh := CylinderMesh.new()
-	hub_mesh.top_radius = 0.075
-	hub_mesh.bottom_radius = 0.075
-	hub_mesh.height = 0.185
-	hub.mesh = hub_mesh
-	hub.rotation.z = PI / 2.0
-	hub.position = tire.position
-	hub.material_override = _material(Color(0.48, 0.50, 0.52), 0.55)
-	parent.add_child(hub)
-
-func _add_box(parent: Node3D, position: Vector3, dimensions: Vector3, color: Color) -> void:
+func _box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> void:
 	var node := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
-	mesh.size = dimensions
+	mesh.size = size
 	node.mesh = mesh
-	node.position = position
-	node.material_override = _material(color, 0.68)
+	node.position = pos
+	node.material_override = _mat(color)
 	parent.add_child(node)
 
-func _add_sphere(parent: Node3D, position: Vector3, dimensions: Vector3, color: Color) -> void:
+func _sphere(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> void:
 	var node := MeshInstance3D.new()
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.5
 	mesh.height = 1.0
 	node.mesh = mesh
-	node.scale = dimensions
-	node.position = position
-	node.material_override = _material(color, 0.65)
+	node.scale = size
+	node.position = pos
+	node.material_override = _mat(color)
 	parent.add_child(node)
 
-func _add_cylinder(parent: Node3D, position: Vector3, dimensions: Vector3, color: Color) -> void:
+func _cylinder(parent: Node3D, pos: Vector3, size: Vector3, color: Color, wheel := false) -> void:
 	var node := MeshInstance3D.new()
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = 0.5
 	mesh.bottom_radius = 0.5
 	mesh.height = 1.0
 	node.mesh = mesh
-	node.scale = dimensions
-	node.position = position
-	node.material_override = _material(color, 0.55)
+	node.scale = size
+	node.position = pos
+	if wheel:
+		node.rotation.z = PI * 0.5
+	node.material_override = _mat(color, 0.9)
 	parent.add_child(node)
 
-func _add_torus(parent: Node3D, position: Vector3, radius: float, thickness: float, color: Color) -> void:
+func _torus(parent: Node3D, pos: Vector3, radius: float, thickness: float, color: Color) -> void:
 	var node := MeshInstance3D.new()
 	var mesh := TorusMesh.new()
 	mesh.inner_radius = radius - thickness
 	mesh.outer_radius = radius + thickness
 	node.mesh = mesh
-	node.position = position
-	node.rotation.x = PI / 2.0
-	node.material_override = _material(color, 0.6)
+	node.position = pos
+	node.rotation.x = PI * 0.5
+	node.material_override = _mat(color)
 	parent.add_child(node)
 
 func _create_camera() -> void:
 	camera = Camera3D.new()
 	camera.current = true
-	camera.fov = 76.0
+	camera.fov = 72.0
 	add_child(camera)
+	camera.global_position = kart.global_position + Vector3(0, 4, 8)
 
 func _update_camera(delta: float) -> void:
 	var forward := -kart.global_basis.z
-	var target := kart.global_position - forward * 7.0 + Vector3.UP * 3.0
-	camera.global_position = camera.global_position.lerp(target, 1.0 - exp(-3.8 * delta))
-	camera.look_at(kart.global_position + Vector3.UP * 0.55, Vector3.UP)
+	var target := kart.global_position - forward * 6.5 + Vector3.UP * 2.7
+	camera.global_position = camera.global_position.lerp(target, 1.0 - exp(-4.0 * delta))
+	camera.look_at(kart.global_position + Vector3.UP * 0.55)
 
 func _create_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	var panel := PanelContainer.new()
-	panel.position = Vector2(22, 20)
-	panel.custom_minimum_size = Vector2(270, 125)
-	layer.add_child(panel)
-	var column := VBoxContainer.new()
-	panel.add_child(column)
+	var left_panel := PanelContainer.new()
+	left_panel.position = Vector2(22, 20)
+	left_panel.custom_minimum_size = Vector2(270, 132)
+	layer.add_child(left_panel)
+	var left_col := VBoxContainer.new()
+	left_panel.add_child(left_col)
 	var title := Label.new()
-	title.text = "APEX  /  ROTAX 125"
-	title.add_theme_font_size_override("font_size", 19)
-	column.add_child(title)
-	speed_label = _new_hud_label("SPEED  0 km/h", column, 24)
-	rpm_label = _new_hud_label("ENGINE  1,800 rpm", column, 16)
-	gear_label = _new_hud_label("THROTTLE  0%   BRAKE  0%", column, 14)
-	lap_label = _new_hud_label("SESSION  00:00.000", column, 14)
-
-	var tire_panel := PanelContainer.new()
-	tire_panel.position = Vector2(-310, 20)
-	tire_panel.anchor_left = 1.0
-	tire_panel.anchor_right = 1.0
-	tire_panel.custom_minimum_size = Vector2(285, 205)
-	layer.add_child(tire_panel)
-	var tire_column := VBoxContainer.new()
-	tire_panel.add_child(tire_column)
-	var tire_title := Label.new()
-	tire_title.text = "TYRE TEMPERATURE  /  °C"
-	tire_title.add_theme_font_size_override("font_size", 16)
-	tire_column.add_child(tire_title)
-	for label_text in ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"]:
-		var label := Label.new()
-		label.text = label_text + "     25°C"
-		tire_column.add_child(label)
-		tire_labels.append(label)
+	title.text = "APEX KARTING   /   ROTAX 125"
+	title.add_theme_font_size_override("font_size", 17)
+	left_col.add_child(title)
+	speed_label = _label(left_col, "SPEED     0.0 km/h", 24)
+	rpm_label = _label(left_col, "ENGINE    1,800 rpm", 16)
+	input_label = _label(left_col, "THROTTLE  0%   BRAKE  0%", 13)
+	session_label = _label(left_col, "SESSION   00:00.000", 13)
+	var right_panel := PanelContainer.new()
+	right_panel.anchor_left = 1.0
+	right_panel.anchor_right = 1.0
+	right_panel.position = Vector2(-285, 20)
+	right_panel.custom_minimum_size = Vector2(263, 205)
+	layer.add_child(right_panel)
+	var right_col := VBoxContainer.new()
+	right_panel.add_child(right_col)
+	var tyre_title := _label(right_col, "TYRE TEMPERATURE  /  °C", 15)
+	for name in ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"]:
+		var label := _label(right_col, name + "     25°C", 12)
+		tyre_labels.append(label)
 		var bar := ProgressBar.new()
 		bar.min_value = 20
 		bar.max_value = 110
 		bar.value = 25
 		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(240, 13)
-		tire_column.add_child(bar)
-		tire_bars.append(bar)
-
+		bar.custom_minimum_size = Vector2(225, 12)
+		right_col.add_child(bar)
+		tyre_bars.append(bar)
 	var controls := Label.new()
-	controls.text = "W / ↑ THROTTLE    S / ↓ BRAKE\nA / ← LEFT    D / → RIGHT    R RESET"
-	controls.position = Vector2(22, -58)
+	controls.text = "W / ↑ ACCELERATE     S / ↓ BRAKE\nA / ← LEFT       D / → RIGHT       R RESET"
+	controls.position = Vector2(22, -54)
 	controls.anchor_top = 1.0
 	controls.anchor_bottom = 1.0
-	controls.add_theme_font_size_override("font_size", 14)
+	controls.add_theme_font_size_override("font_size", 13)
 	layer.add_child(controls)
 
-func _new_hud_label(text_value: String, parent: VBoxContainer, font_size: int) -> Label:
+func _label(parent: VBoxContainer, value: String, size: int) -> Label:
 	var label := Label.new()
-	label.text = text_value
-	label.add_theme_font_size_override("font_size", font_size)
+	label.text = value
+	label.add_theme_font_size_override("font_size", size)
 	parent.add_child(label)
 	return label
 
 func _update_hud() -> void:
-	speed_label.text = "SPEED  %05.1f km/h" % (kart.speed_mps * 3.6)
-	rpm_label.text = "ENGINE  %05.0f rpm" % kart.engine_rpm
-	gear_label.text = "THROTTLE  %02.0f%%   BRAKE  %02.0f%%" % [kart.throttle_input * 100.0, kart.brake_input * 100.0]
-	lap_label.text = "SESSION  %02d:%02d.%03d" % [int(race_time) / 60, int(race_time) % 60, int(fmod(race_time, 1.0) * 1000.0)]
-	var temperatures := [kart.tyre_fl_temp, kart.tyre_fr_temp, kart.tyre_rl_temp, kart.tyre_rr_temp]
+	speed_label.text = "SPEED     %05.1f km/h" % (kart.speed_mps * 3.6)
+	rpm_label.text = "ENGINE    %05.0f rpm" % kart.engine_rpm
+	input_label.text = "THROTTLE  %02.0f%%   BRAKE  %02.0f%%" % [kart.throttle_input * 100.0, kart.brake_input * 100.0]
+	session_label.text = "SESSION   %02d:%02d.%03d" % [int(session_seconds) / 60, int(session_seconds) % 60, int(fmod(session_seconds, 1.0) * 1000.0)]
+	var temps := [kart.tyre_fl_temp, kart.tyre_fr_temp, kart.tyre_rl_temp, kart.tyre_rr_temp]
 	var names := ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"]
 	for i in range(4):
-		tire_labels[i].text = names[i] + "     %02.0f°C" % temperatures[i]
-		tire_bars[i].value = temperatures[i]
+		tyre_labels[i].text = names[i] + "     %02.0f°C" % temps[i]
+		tyre_bars[i].value = temps[i]
 
-func _material(color: Color, roughness: float = 0.8) -> StandardMaterial3D:
+func _mat(color: Color, roughness := 0.78) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = roughness
