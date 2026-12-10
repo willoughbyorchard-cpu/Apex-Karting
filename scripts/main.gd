@@ -115,6 +115,7 @@ func _create_track() -> void:
 	_add_start_line()
 	_add_paddock()
 	_add_trees()
+	_add_circuit_infrastructure()
 
 func _add_road_triangle(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
 	st.set_normal(Vector3.UP)
@@ -479,3 +480,99 @@ func _mat(color: Color, roughness := 0.78) -> StandardMaterial3D:
 	material.albedo_color = color
 	material.roughness = roughness
 	return material
+
+
+# Additional club-circuit infrastructure: visual dressing only; it does not
+# pretend to be surveyed Whilton Mill data or add untested collision geometry.
+func _add_circuit_infrastructure() -> void:
+	_add_safety_barriers()
+	_add_perimeter_fence()
+	_add_marshal_posts()
+	_add_pit_lane_and_garage_detail()
+
+func _add_safety_barriers() -> void:
+	for side_sign in [-1.0, 1.0]:
+		for i in range(0, track_points.size(), 7):
+			var p := track_points[i]
+			var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
+			var side := Vector3(-tangent.z, 0.0, tangent.x) * side_sign
+			var barrier := MeshInstance3D.new()
+			var mesh := BoxMesh.new()
+			mesh.size = Vector3(0.42, 0.72, 9.8)
+			barrier.mesh = mesh
+			barrier.position = p + side * (TRACK_WIDTH * 0.5 + 2.15) + Vector3.UP * 0.36
+			barrier.rotation.y = atan2(tangent.x, tangent.z)
+			barrier.material_override = _mat(Color(0.72, 0.74, 0.75), 0.62)
+			add_child(barrier)
+			# Dark lower impact strip makes the barrier read as a real assembly.
+			var lower := MeshInstance3D.new()
+			var lower_mesh := BoxMesh.new()
+			lower_mesh.size = Vector3(0.44, 0.16, 9.82)
+			lower.mesh = lower_mesh
+			lower.position = barrier.position + Vector3.UP * -0.22
+			lower.rotation = barrier.rotation
+			lower.material_override = _mat(Color(0.12, 0.14, 0.16), 0.8)
+			add_child(lower)
+
+func _add_perimeter_fence() -> void:
+	for side_sign in [-1.0, 1.0]:
+		for i in range(0, track_points.size(), 10):
+			var p := track_points[i]
+			var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
+			var side := Vector3(-tangent.z, 0.0, tangent.x) * side_sign
+			var post_pos := p + side * 11.0
+			_box(self, post_pos + Vector3.UP * 1.15, Vector3(0.12, 2.3, 0.12), Color(0.30, 0.34, 0.36))
+			for rail_y in [0.85, 1.75]:
+				_box(self, post_pos + Vector3.UP * rail_y, Vector3(0.07, 0.07, 8.8), Color(0.52, 0.56, 0.57))
+			# Fine mesh panel is represented by a restrained dark translucent panel.
+			var panel := MeshInstance3D.new()
+			var panel_mesh := BoxMesh.new()
+			panel_mesh.size = Vector3(0.035, 0.72, 8.65)
+			panel.mesh = panel_mesh
+			panel.position = post_pos + Vector3.UP * 1.30
+			panel.rotation.y = atan2(tangent.x, tangent.z)
+			var panel_mat := _mat(Color(0.24, 0.29, 0.30), 0.95)
+			panel_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			panel_mat.albedo_color.a = 0.48
+			panel.material_override = panel_mat
+			add_child(panel)
+
+func _add_marshal_posts() -> void:
+	for i in range(12, track_points.size(), 20):
+		var p := track_points[i]
+		var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
+		var side := Vector3(-tangent.z, 0.0, tangent.x)
+		var post_pos := p + side * 9.2
+		_box(self, post_pos + Vector3.UP * 0.38, Vector3(1.0, 0.76, 0.85), Color(0.88, 0.72, 0.12))
+		_box(self, post_pos + Vector3.UP * 1.08, Vector3(0.82, 0.52, 0.08), Color(0.10, 0.13, 0.15))
+		_box(self, post_pos + Vector3.UP * 1.10 + Vector3(0.0, 0.0, -0.052), Vector3(0.18, 0.34, 0.025), Color(0.95, 0.82, 0.10))
+		_box(self, post_pos + Vector3.UP * 1.10 + Vector3(0.20, 0.0, -0.052), Vector3(0.18, 0.34, 0.025), Color(0.88, 0.12, 0.08))
+
+func _add_pit_lane_and_garage_detail() -> void:
+	# A compact fictional pit lane beside the start/finish straight.
+	var lane := MeshInstance3D.new()
+	var lane_mesh := BoxMesh.new()
+	lane_mesh.size = Vector3(22.0, 0.045, 4.0)
+	lane.mesh = lane_mesh
+	lane.position = Vector3(-25.0, 0.012, 28.7)
+	lane.material_override = _mat(Color(0.055, 0.060, 0.065), 0.96)
+	add_child(lane)
+	_box(self, Vector3(-25.0, 0.045, 26.78), Vector3(22.0, 0.025, 0.09), Color(0.92, 0.92, 0.86))
+	_box(self, Vector3(-25.0, 0.045, 30.62), Vector3(22.0, 0.025, 0.09), Color(0.92, 0.92, 0.86))
+	# Individual pit boxes and a broken centre line.
+	for i in range(5):
+		var x := -33.0 + float(i) * 3.8
+		_box(self, Vector3(x, 0.052, 28.8), Vector3(2.8, 0.018, 2.15), Color(0.78, 0.79, 0.76))
+		_box(self, Vector3(x, 0.066, 28.8), Vector3(0.045, 0.018, 2.0), Color(0.10, 0.12, 0.14))
+	# Three garage doors, glazed office strip, roof fascia and sign band.
+	for x in [-31.0, -25.0, -19.0]:
+		_box(self, Vector3(x, 1.22, 30.43), Vector3(3.35, 2.25, 0.075), Color(0.12, 0.15, 0.17))
+		for slat in range(7):
+			_box(self, Vector3(x, 0.30 + float(slat) * 0.29, 30.385), Vector3(3.15, 0.035, 0.025), Color(0.48, 0.52, 0.54))
+		_box(self, Vector3(x, 3.05, 30.40), Vector3(3.35, 0.52, 0.08), Color(0.16, 0.20, 0.23))
+	_box(self, Vector3(-25.0, 3.68, 30.42), Vector3(17.5, 0.28, 0.18), Color(0.82, 0.08, 0.045))
+	_box(self, Vector3(-25.0, 3.90, 30.42), Vector3(17.8, 0.10, 0.22), Color(0.10, 0.12, 0.14))
+	# Office windows on the pale secondary building.
+	for x in [-2.0, 2.0, 6.0]:
+		_box(self, Vector3(x, 2.15, 31.94), Vector3(2.2, 1.0, 0.045), Color(0.10, 0.20, 0.27))
+		_box(self, Vector3(x, 2.15, 31.90), Vector3(0.045, 1.05, 0.04), Color(0.72, 0.75, 0.74))
