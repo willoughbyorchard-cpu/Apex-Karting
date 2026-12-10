@@ -6,19 +6,19 @@ class_name ApexKartPhysics
 
 @export_group("Powertrain")
 @export var max_forward_speed: float = 34.0
-@export var acceleration: float = 5.0
-@export var service_braking: float = 13.0
+@export var acceleration: float = 8.2
+@export var service_braking: float = 10.5
 @export var rolling_drag: float = 0.24
 @export var aero_drag: float = 0.008
 @export var idle_rpm: float = 1800.0
 @export var rpm_per_mps: float = 355.0
 
 @export_group("Chassis")
-@export var max_steer_angle: float = 0.42
-@export var steering_response: float = 7.0
+@export var max_steer_angle: float = 0.52
+@export var steering_response: float = 10.0
 @export var wheelbase: float = 1.04
-@export var max_lateral_g: float = 1.35
-@export var lateral_grip: float = 15.0
+@export var max_lateral_g: float = 1.55
+@export var lateral_grip: float = 21.0
 @export var gravity: float = 9.81
 
 var throttle_input := 0.0
@@ -34,6 +34,8 @@ var tyre_rl_temp := 25.0
 var tyre_rr_temp := 25.0
 var steering_visual := 0.0
 var wheel_spin := 0.0
+var rear_wheel_spin := 0.0
+var rear_lockup := 0.0
 var _vertical_speed := 0.0
 var _last_speed := 0.0
 var _steer_angle := 0.0
@@ -49,22 +51,31 @@ func _physics_process(delta: float) -> void:
 	# A single-speed Rotax has no gear changes. Drive and brake forces are
 	# integrated separately from steering so the model remains controllable.
 	if throttle_input > 0.0 and brake_input <= 0.0:
+		rear_lockup = move_toward(rear_lockup, 0.0, 5.0 * delta)
 		var drive_factor := 1.0 - 0.22 * clampf(absf(forward_speed) / max_forward_speed, 0.0, 1.0)
 		forward_speed = move_toward(forward_speed, max_forward_speed, acceleration * drive_factor * throttle_input * delta)
 	elif brake_input > 0.0:
-		forward_speed = move_toward(forward_speed, 0.0, service_braking * brake_input * delta)
+		# Senior Rotax braking acts on the rear axle only. Exceeding the rear
+		# tyre's available longitudinal grip produces a visible lock-up.
+		var requested_brake := service_braking * brake_input
+		var rear_brake_limit := 7.6
+		rear_lockup = clampf((requested_brake - rear_brake_limit) / 3.0, 0.0, 1.0)
+		var effective_brake := minf(requested_brake, rear_brake_limit + 0.8 * (1.0 - rear_lockup))
+		forward_speed = move_toward(forward_speed, 0.0, effective_brake * delta)
 	else:
+		rear_lockup = move_toward(rear_lockup, 0.0, 5.0 * delta)
 		var resistance := rolling_drag + aero_drag * forward_speed * forward_speed
 		forward_speed = move_toward(forward_speed, 0.0, resistance * delta)
 
 	# Steering ratio progressively reduces lock at speed, as on a direct-link kart
 	# where a small steering input produces a large response at high velocity.
 	var speed_ratio := clampf(absf(forward_speed) / 30.0, 0.0, 1.0)
-	var steering_ratio := lerpf(1.0, 0.58, speed_ratio)
+	var steering_ratio := lerpf(1.0, 0.78, speed_ratio)
 	var target_steer := steer_input * max_steer_angle * steering_ratio
 	_steer_angle = move_toward(_steer_angle, target_steer, steering_response * delta)
 	steering_visual = _steer_angle
 	wheel_spin += (forward_speed / 0.28) * delta
+	rear_wheel_spin += (forward_speed / 0.28) * (1.0 - rear_lockup) * delta
 
 	# Approximate a friction circle: braking consumes grip that is no longer
 	# available for cornering. This is still a simplified tyre model, not Pacejka.
@@ -127,6 +138,8 @@ func reset_vehicle(new_transform: Transform3D) -> void:
 	_steer_angle = 0.0
 	steering_visual = 0.0
 	wheel_spin = 0.0
+	rear_wheel_spin = 0.0
+	rear_lockup = 0.0
 	speed_mps = 0.0
 	engine_rpm = idle_rpm
 	throttle_input = 0.0
