@@ -612,8 +612,8 @@ func _build_kart_model() -> void:
 		wheel_visuals.append(front_wheel)
 		front_wheel_visuals.append(front_wheel)
 		_add_tire(front_wheel, Vector3.ZERO, 0.205, 0.115, black)
-		_cylinder(front_wheel, Vector3(side * 0.112, 0.0, 0.0), Vector3(0.255, 0.255, 0.025), Color(0.105, 0.115, 0.12), true)
-		_cylinder(front_wheel, Vector3(side * 0.13, 0.0, 0.0), Vector3(0.105, 0.105, 0.035), silver, true)
+		_add_tyre_sidewall_detail(front_wheel, 0.205, 0.115, side, metal)
+		_build_wheel_rim(front_wheel, side, 0.112, 0.255, silver, metal)
 		var rear_wheel := Node3D.new()
 		rear_wheel.name = "RearWheel_%s" % ("L" if side < 0.0 else "R")
 		rear_wheel.position = Vector3(rear_x, 0.31, 0.70)
@@ -621,12 +621,8 @@ func _build_kart_model() -> void:
 		wheel_visuals.append(rear_wheel)
 		rear_wheel_visuals.append(rear_wheel)
 		_add_tire(rear_wheel, Vector3.ZERO, 0.245, 0.155, black)
-		_cylinder(rear_wheel, Vector3(side * 0.151, 0.0, 0.0), Vector3(0.30, 0.30, 0.028), Color(0.105, 0.115, 0.12), true)
-		_cylinder(rear_wheel, Vector3(side * 0.174, 0.0, 0.0), Vector3(0.125, 0.125, 0.038), silver, true)
-		for bolt in range(5):
-			var bolt_angle := TAU * float(bolt) / 5.0
-			_sphere(front_wheel, Vector3(side * 0.135, cos(bolt_angle) * 0.085, sin(bolt_angle) * 0.085), Vector3(0.018, 0.018, 0.018), silver)
-			_sphere(rear_wheel, Vector3(side * 0.18, cos(bolt_angle) * 0.10, sin(bolt_angle) * 0.10), Vector3(0.02, 0.02, 0.02), silver)
+		_add_tyre_sidewall_detail(rear_wheel, 0.245, 0.155, side, metal)
+		_build_wheel_rim(rear_wheel, side, 0.151, 0.30, silver, metal)
 
 		# Front stub axles, steering arms and tie rods.
 		_rod(model, Vector3(side * 0.40, 0.20, -0.58), Vector3(side * 0.69, 0.24, -0.66), 0.035, silver)
@@ -673,15 +669,7 @@ func _build_kart_model() -> void:
 	steering_wheel_visual.name = "SteeringWheel_Pivot"
 	steering_wheel_visual.position = Vector3(0.0, 0.78, -0.74)
 	model.add_child(steering_wheel_visual)
-	_torus(steering_wheel_visual, Vector3.ZERO, 0.225, 0.038, black)
-	_rod(steering_wheel_visual, Vector3.ZERO, Vector3(0.0, 0.0, 0.19), 0.027, silver)
-	_rod(steering_wheel_visual, Vector3.ZERO, Vector3(-0.155, -0.135, 0.19), 0.024, silver)
-	_rod(steering_wheel_visual, Vector3.ZERO, Vector3(0.155, -0.135, 0.19), 0.024, silver)
-	_sphere(steering_wheel_visual, Vector3(0.0, 0.0, 0.015), Vector3(0.115, 0.115, 0.07), black)
-	_sphere(steering_wheel_visual, Vector3(0.0, 0.0, -0.025), Vector3(0.075, 0.075, 0.025), red)
-	# Moulded rubber grips at 9 and 3 o'clock.
-	_sphere(steering_wheel_visual, Vector3(-0.215, 0.0, 0.0), Vector3(0.075, 0.105, 0.085), black)
-	_sphere(steering_wheel_visual, Vector3(0.215, 0.0, 0.0), Vector3(0.075, 0.105, 0.085), black)
+	_build_steering_wheel(steering_wheel_visual, black, silver, metal, red, white)
 
 	# Nassau panel rises above the steering wheel, red/white/yellow livery.
 	_sphere(model, Vector3(0.0, 0.88, -0.72), Vector3(0.63, 0.10, 0.54), red)
@@ -693,6 +681,79 @@ func _build_kart_model() -> void:
 
 	_build_rotax_engine(model, metal, silver, black)
 	_build_radiator(model, metal, silver, black)
+
+
+
+func _add_tyre_sidewall_detail(parent: Node3D, radius: float, half_width: float, side: float, detail_color: Color) -> void:
+	# Moulded concentric sidewall ribs and a subtle bead line on the outer face.
+	for ring_index in range(2):
+		var ring_mesh := TorusMesh.new()
+		var ring_radius := radius * (0.77 + float(ring_index) * 0.105)
+		ring_mesh.inner_radius = ring_radius - 0.0035
+		ring_mesh.outer_radius = ring_radius + 0.0035
+		var ring_node := MeshInstance3D.new()
+		ring_node.mesh = ring_mesh
+		ring_node.rotation.z = PI * 0.5
+		ring_node.position = Vector3(side * (half_width * 0.72), 0.0, 0.0)
+		ring_node.material_override = _mat(detail_color, 0.72)
+		parent.add_child(ring_node)
+	# Small moulded witness marks on the tyre shoulder; deliberately low contrast.
+	for mark in range(12):
+		var a := TAU * float(mark) / 12.0
+		var pos := Vector3(side * (half_width * 0.83), cos(a) * radius * 0.96, sin(a) * radius * 0.96)
+		_sphere(parent, pos, Vector3(0.003, 0.006, 0.006), detail_color)
+
+func _build_wheel_rim(parent: Node3D, side: float, outer_x: float, diameter: float, alloy: Color, dark_metal: Color) -> void:
+	# A real open-spoke rim: recessed barrel, rolled outer lip, six spokes and bearing cap.
+	var radius := diameter * 0.5
+	_cylinder(parent, Vector3(side * (outer_x - side * 0.006), 0.0, 0.0), Vector3(diameter * 0.80, diameter * 0.80, 0.018), dark_metal, true)
+	var lip := TorusMesh.new()
+	lip.inner_radius = radius * 0.88
+	lip.outer_radius = radius * 0.98
+	var lip_node := MeshInstance3D.new()
+	lip_node.mesh = lip
+	lip_node.rotation.z = PI * 0.5
+	lip_node.position = Vector3(side * outer_x, 0.0, 0.0)
+	lip_node.material_override = _mat(alloy, 0.28)
+	parent.add_child(lip_node)
+	for spoke in range(6):
+		var a := TAU * float(spoke) / 6.0
+		var inner := Vector3(side * (outer_x + side * 0.012), cos(a) * radius * 0.19, sin(a) * radius * 0.19)
+		var outer := Vector3(side * (outer_x - side * 0.004), cos(a + 0.10) * radius * 0.84, sin(a + 0.10) * radius * 0.84)
+		_rod(parent, inner, outer, maxf(0.009, radius * 0.065), alloy)
+	_cylinder(parent, Vector3(side * (outer_x + side * 0.026), 0.0, 0.0), Vector3(diameter * 0.27, diameter * 0.27, 0.035), alloy, true)
+	_cylinder(parent, Vector3(side * (outer_x + side * 0.048), 0.0, 0.0), Vector3(diameter * 0.13, diameter * 0.13, 0.018), dark_metal, true)
+	for bolt in range(6):
+		var a := TAU * float(bolt) / 6.0
+		_sphere(parent, Vector3(side * (outer_x + side * 0.03), cos(a) * radius * 0.35, sin(a) * radius * 0.35), Vector3(0.012, 0.012, 0.012), dark_metal)
+
+func _build_steering_wheel(parent: Node3D, black: Color, silver: Color, metal: Color, red: Color, white: Color) -> void:
+	# The steering wheel faces the seated driver (towards +Z); orient torus into XY plane.
+	var rim_mesh := TorusMesh.new()
+	rim_mesh.inner_radius = 0.185
+	rim_mesh.outer_radius = 0.225
+	var rim := MeshInstance3D.new()
+	rim.mesh = rim_mesh
+	rim.rotation.x = PI * 0.5
+	rim.material_override = _mat(black, 0.82)
+	parent.add_child(rim)
+	# Soft grip bulges at the hands' 9 and 3 o'clock positions.
+	for side in [-1.0, 1.0]:
+		_sphere(parent, Vector3(side * 0.205, 0.0, 0.0), Vector3(0.055, 0.085, 0.045), black)
+		for groove in range(5):
+			var gy := -0.055 + float(groove) * 0.027
+			_rod(parent, Vector3(side * 0.245, gy, -0.008), Vector3(side * 0.245, gy, 0.008), 0.004, metal)
+	# Machined three-spoke centre and broad lower arms.
+	_rod(parent, Vector3(0.0, 0.0, 0.012), Vector3(0.0, 0.155, 0.012), 0.022, silver)
+	_rod(parent, Vector3(0.0, 0.0, 0.012), Vector3(-0.145, -0.105, 0.012), 0.026, silver)
+	_rod(parent, Vector3(0.0, 0.0, 0.012), Vector3(0.145, -0.105, 0.012), 0.026, silver)
+	_sphere(parent, Vector3(0.0, 0.0, 0.035), Vector3(0.095, 0.095, 0.045), black)
+	_cylinder(parent, Vector3(0.0, 0.0, 0.065), Vector3(0.105, 0.105, 0.018), red)
+	_sphere(parent, Vector3(0.0, 0.0, 0.077), Vector3(0.025, 0.025, 0.008), white)
+	for side in [-1.0, 1.0]:
+		_sphere(parent, Vector3(side * 0.065, -0.055, 0.035), Vector3(0.009, 0.009, 0.008), metal)
+	# Rear boss and steering-column coupling.
+	_cylinder(parent, Vector3(0.0, 0.0, -0.055), Vector3(0.075, 0.075, 0.07), metal)
 
 func _add_tire(parent: Node3D, center: Vector3, major_radius: float, half_width: float, color: Color) -> void:
 	# Smooth toroidal tyre mesh: rounded shoulders, curved sidewalls and a broad tread.
