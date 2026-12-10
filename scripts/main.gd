@@ -3,6 +3,8 @@ extends Node3D
 const KartScript = preload("res://scripts/kart_physics.gd")
 
 var kart: ApexKartPhysics
+var kart_visual: Node3D
+var driver_visual: Node3D
 var camera: Camera3D
 var track_points: Array[Vector3] = []
 var speed_label: Label
@@ -30,6 +32,15 @@ func _process(delta: float) -> void:
 	_update_hud()
 	if Input.is_key_pressed(KEY_R):
 		kart.reset_vehicle(_starting_transform())
+	if Input.is_key_pressed(KEY_1):
+		kart_visual.visible = true
+		driver_visual.visible = false
+	if Input.is_key_pressed(KEY_2):
+		kart_visual.visible = false
+		driver_visual.visible = true
+	if Input.is_key_pressed(KEY_3):
+		kart_visual.visible = true
+		driver_visual.visible = true
 
 func _create_world() -> void:
 	var world := WorldEnvironment.new()
@@ -265,12 +276,19 @@ func _create_kart() -> void:
 	shape_node.shape = shape
 	shape_node.position.y = 0.28
 	kart.add_child(shape_node)
+	kart_visual = Node3D.new()
+	kart_visual.name = "KartOnly_Render"
+	kart.add_child(kart_visual)
 	_build_kart_model()
+	driver_visual = Node3D.new()
+	driver_visual.name = "DriverOnly_Render"
+	kart.add_child(driver_visual)
+	_build_driver_model()
 	kart.reset_vehicle(_starting_transform())
 	add_child(kart)
 
 func _build_kart_model() -> void:
-	# Reference-inspired red/white/yellow Senior Rotax kart. Local forward is -Z.
+	# Standalone kart render model. Local forward is -Z.
 	# The model is assembled from procedural meshes; dimensions are approximate.
 	var red := Color(0.78, 0.025, 0.025)
 	var deep_red := Color(0.42, 0.018, 0.022)
@@ -279,120 +297,193 @@ func _build_kart_model() -> void:
 	var black := Color(0.025, 0.028, 0.031)
 	var metal := Color(0.48, 0.51, 0.53)
 	var silver := Color(0.72, 0.74, 0.74)
+	var model := kart_visual
 
 	# Exposed tubular chassis rails, front cross-member and rear axle.
-	_rod(kart, Vector3(-0.43, 0.14, -0.92), Vector3(-0.43, 0.14, 0.88), 0.035, metal)
-	_rod(kart, Vector3(0.43, 0.14, -0.92), Vector3(0.43, 0.14, 0.88), 0.035, metal)
-	_rod(kart, Vector3(-0.43, 0.14, -0.92), Vector3(0.43, 0.14, -0.92), 0.035, metal)
-	_rod(kart, Vector3(-0.43, 0.14, 0.88), Vector3(0.43, 0.14, 0.88), 0.035, metal)
-	_rod(kart, Vector3(-0.66, 0.16, 0.78), Vector3(0.66, 0.16, 0.78), 0.035, silver)
+	_rod(model, Vector3(-0.43, 0.14, -0.92), Vector3(-0.43, 0.14, 0.88), 0.035, metal)
+	_rod(model, Vector3(0.43, 0.14, -0.92), Vector3(0.43, 0.14, 0.88), 0.035, metal)
+	_rod(model, Vector3(-0.43, 0.14, -0.92), Vector3(0.43, 0.14, -0.92), 0.035, metal)
+	_rod(model, Vector3(-0.43, 0.14, 0.88), Vector3(0.43, 0.14, 0.88), 0.035, metal)
+	_rod(model, Vector3(-0.66, 0.16, 0.78), Vector3(0.66, 0.16, 0.78), 0.035, silver)
 
 	# Rear tyres are visibly wider and larger than the fronts, as on a Rotax kart.
 	for side in [-1.0, 1.0]:
 		var front_x := side * 0.69
 		var rear_x := side * 0.76
-		_cylinder(kart, Vector3(front_x, 0.28, -0.66), Vector3(0.47, 0.47, 0.23), black, true)
-		_cylinder(kart, Vector3(rear_x, 0.31, 0.70), Vector3(0.56, 0.56, 0.31), black, true)
+		_cylinder(model, Vector3(front_x, 0.28, -0.66), Vector3(0.47, 0.47, 0.23), black, true)
+		_cylinder(model, Vector3(rear_x, 0.31, 0.70), Vector3(0.56, 0.56, 0.31), black, true)
 		# Sidewall bead and alloy hubs.
-		_cylinder(kart, Vector3(front_x + side * 0.119, 0.28, -0.66), Vector3(0.27, 0.27, 0.018), Color(0.12, 0.13, 0.14), true)
-		_cylinder(kart, Vector3(rear_x + side * 0.16, 0.31, 0.70), Vector3(0.32, 0.32, 0.02), Color(0.12, 0.13, 0.14), true)
-		_cylinder(kart, Vector3(front_x + side * 0.132, 0.28, -0.66), Vector3(0.12, 0.12, 0.022), silver, true)
-		_cylinder(kart, Vector3(rear_x + side * 0.175, 0.31, 0.70), Vector3(0.14, 0.14, 0.024), silver, true)
+		_cylinder(model, Vector3(front_x + side * 0.119, 0.28, -0.66), Vector3(0.27, 0.27, 0.018), Color(0.12, 0.13, 0.14), true)
+		_cylinder(model, Vector3(rear_x + side * 0.16, 0.31, 0.70), Vector3(0.32, 0.32, 0.02), Color(0.12, 0.13, 0.14), true)
+		_cylinder(model, Vector3(front_x + side * 0.132, 0.28, -0.66), Vector3(0.12, 0.12, 0.022), silver, true)
+		_cylinder(model, Vector3(rear_x + side * 0.175, 0.31, 0.70), Vector3(0.14, 0.14, 0.024), silver, true)
 
 	# Front stub axles, steering arms and tie rods.
-		_rod(kart, Vector3(side * 0.40, 0.20, -0.58), Vector3(side * 0.69, 0.24, -0.66), 0.035, silver)
-		_rod(kart, Vector3(side * 0.18, 0.20, -0.34), Vector3(side * 0.60, 0.19, -0.50), 0.018, metal)
+		_rod(model, Vector3(side * 0.40, 0.20, -0.58), Vector3(side * 0.69, 0.24, -0.66), 0.035, silver)
+		_rod(model, Vector3(side * 0.18, 0.20, -0.34), Vector3(side * 0.60, 0.19, -0.50), 0.018, metal)
 
 	# Front bumper loop and rear bumper hoop.
-	_rod(kart, Vector3(-0.62, 0.20, -1.08), Vector3(-0.48, 0.25, -1.24), 0.045, silver)
-	_rod(kart, Vector3(-0.48, 0.25, -1.24), Vector3(0.48, 0.25, -1.24), 0.045, silver)
-	_rod(kart, Vector3(0.48, 0.25, -1.24), Vector3(0.62, 0.20, -1.08), 0.045, silver)
-	_rod(kart, Vector3(-0.78, 0.25, 0.94), Vector3(-0.78, 0.43, 1.04), 0.045, silver)
-	_rod(kart, Vector3(-0.78, 0.43, 1.04), Vector3(0.78, 0.43, 1.04), 0.045, silver)
-	_rod(kart, Vector3(0.78, 0.43, 1.04), Vector3(0.78, 0.25, 0.94), 0.045, silver)
+	_rod(model, Vector3(-0.62, 0.20, -1.08), Vector3(-0.48, 0.25, -1.24), 0.045, silver)
+	_rod(model, Vector3(-0.48, 0.25, -1.24), Vector3(0.48, 0.25, -1.24), 0.045, silver)
+	_rod(model, Vector3(0.48, 0.25, -1.24), Vector3(0.62, 0.20, -1.08), 0.045, silver)
+	_rod(model, Vector3(-0.78, 0.25, 0.94), Vector3(-0.78, 0.43, 1.04), 0.045, silver)
+	_rod(model, Vector3(-0.78, 0.43, 1.04), Vector3(0.78, 0.43, 1.04), 0.045, silver)
+	_rod(model, Vector3(0.78, 0.43, 1.04), Vector3(0.78, 0.25, 0.94), 0.045, silver)
 
 	# Red nose cone and front fairing with layered white/yellow graphic panels.
-	_sphere(kart, Vector3(0.0, 0.22, -1.00), Vector3(0.94, 0.30, 0.88), red)
-	_sphere(kart, Vector3(0.0, 0.365, -1.10), Vector3(0.74, 0.035, 0.62), white)
-	_sphere(kart, Vector3(0.0, 0.392, -1.15), Vector3(0.58, 0.025, 0.49), red)
-	_sphere(kart, Vector3(0.0, 0.414, -1.24), Vector3(0.34, 0.018, 0.28), yellow)
-	_box(kart, Vector3(0.0, 0.19, -1.43), Vector3(0.82, 0.13, 0.10), white)
+	_sphere(model, Vector3(0.0, 0.22, -1.00), Vector3(0.94, 0.30, 0.88), red)
+	_sphere(model, Vector3(0.0, 0.365, -1.10), Vector3(0.74, 0.035, 0.62), white)
+	_sphere(model, Vector3(0.0, 0.392, -1.15), Vector3(0.58, 0.025, 0.49), red)
+	_sphere(model, Vector3(0.0, 0.414, -1.24), Vector3(0.34, 0.018, 0.28), yellow)
+	_box(model, Vector3(0.0, 0.19, -1.43), Vector3(0.82, 0.13, 0.10), white)
 	# Layered angular nose graphics, matching the white chevrons and red centre of the reference.
-	_box(kart, Vector3(-0.40, 0.405, -1.12), Vector3(0.045, 0.018, 0.43), white)
-	_box(kart, Vector3(0.40, 0.405, -1.12), Vector3(0.045, 0.018, 0.43), white)
-	_box(kart, Vector3(-0.27, 0.426, -1.28), Vector3(0.035, 0.018, 0.28), yellow)
-	_box(kart, Vector3(0.27, 0.426, -1.28), Vector3(0.035, 0.018, 0.28), yellow)
+	_box(model, Vector3(-0.40, 0.405, -1.12), Vector3(0.045, 0.018, 0.43), white)
+	_box(model, Vector3(0.40, 0.405, -1.12), Vector3(0.045, 0.018, 0.43), white)
+	_box(model, Vector3(-0.27, 0.426, -1.28), Vector3(0.035, 0.018, 0.28), yellow)
+	_box(model, Vector3(0.27, 0.426, -1.28), Vector3(0.035, 0.018, 0.28), yellow)
 	# Small lower lip and black underside shadow line.
-	_box(kart, Vector3(0.0, 0.105, -1.38), Vector3(0.90, 0.055, 0.16), deep_red)
-	_box(kart, Vector3(0.0, 0.075, -1.30), Vector3(0.92, 0.025, 0.20), black)
+	_box(model, Vector3(0.0, 0.105, -1.38), Vector3(0.90, 0.055, 0.16), deep_red)
+	_box(model, Vector3(0.0, 0.075, -1.30), Vector3(0.92, 0.025, 0.20), black)
 
 	# Side pods: red lower shell, white upper insert and yellow rear panel.
 	for side in [-1.0, 1.0]:
-		_sphere(kart, Vector3(side * 0.69, 0.28, 0.10), Vector3(0.34, 0.25, 0.83), red)
-		_sphere(kart, Vector3(side * 0.70, 0.405, 0.03), Vector3(0.285, 0.035, 0.57), white)
-		_sphere(kart, Vector3(side * 0.70, 0.423, 0.38), Vector3(0.29, 0.026, 0.25), yellow)
-		_sphere(kart, Vector3(side * 0.70, 0.433, -0.25), Vector3(0.28, 0.025, 0.18), red)
+		_sphere(model, Vector3(side * 0.69, 0.28, 0.10), Vector3(0.34, 0.25, 0.83), red)
+		_sphere(model, Vector3(side * 0.70, 0.405, 0.03), Vector3(0.285, 0.035, 0.57), white)
+		_sphere(model, Vector3(side * 0.70, 0.423, 0.38), Vector3(0.29, 0.026, 0.25), yellow)
+		_sphere(model, Vector3(side * 0.70, 0.433, -0.25), Vector3(0.28, 0.025, 0.18), red)
 		# Side pod black lower rub strip and red/white accent stripe.
-		_box(kart, Vector3(side * 0.72, 0.17, 0.08), Vector3(0.055, 0.07, 0.70), black)
-		_box(kart, Vector3(side * 0.70, 0.445, 0.02), Vector3(0.018, 0.018, 0.42), red)
+		_box(model, Vector3(side * 0.72, 0.17, 0.08), Vector3(0.055, 0.07, 0.70), black)
+		_box(model, Vector3(side * 0.70, 0.445, 0.02), Vector3(0.018, 0.018, 0.42), red)
 		# Long white side-pod beltline and angular red lower graphic.
-		_box(kart, Vector3(side * 0.982, 0.34, 0.02), Vector3(0.018, 0.075, 0.78), white)
-		_box(kart, Vector3(side * 0.990, 0.285, -0.18), Vector3(0.018, 0.035, 0.34), deep_red)
-		_box(kart, Vector3(side * 0.990, 0.285, 0.27), Vector3(0.018, 0.035, 0.30), yellow)
+		_box(model, Vector3(side * 0.982, 0.34, 0.02), Vector3(0.018, 0.075, 0.78), white)
+		_box(model, Vector3(side * 0.990, 0.285, -0.18), Vector3(0.018, 0.035, 0.34), deep_red)
+		_box(model, Vector3(side * 0.990, 0.285, 0.27), Vector3(0.018, 0.035, 0.30), yellow)
 		# Side-pod front/rear mounting stays.
-		_rod(kart, Vector3(side * 0.48, 0.16, -0.40), Vector3(side * 0.65, 0.22, -0.36), 0.025, silver)
-		_rod(kart, Vector3(side * 0.48, 0.16, 0.55), Vector3(side * 0.65, 0.22, 0.48), 0.025, silver)
+		_rod(model, Vector3(side * 0.48, 0.16, -0.40), Vector3(side * 0.65, 0.22, -0.36), 0.025, silver)
+		_rod(model, Vector3(side * 0.48, 0.16, 0.55), Vector3(side * 0.65, 0.22, 0.48), 0.025, silver)
 
 	# Empty cockpit: the reference photograph shows the kart without a driver.
 	# Deep black moulded bucket seat with visible rolled rim and side supports.
-	_sphere(kart, Vector3(0.0, 0.37, 0.34), Vector3(0.43, 0.15, 0.52), black)
-	_sphere(kart, Vector3(0.0, 0.57, 0.59), Vector3(0.42, 0.52, 0.18), black)
-	_rod(kart, Vector3(-0.31, 0.22, 0.38), Vector3(-0.25, 0.48, 0.53), 0.026, metal)
-	_rod(kart, Vector3(0.31, 0.22, 0.38), Vector3(0.25, 0.48, 0.53), 0.026, metal)
+	_sphere(model, Vector3(0.0, 0.37, 0.34), Vector3(0.43, 0.15, 0.52), black)
+	_sphere(model, Vector3(0.0, 0.57, 0.59), Vector3(0.42, 0.52, 0.18), black)
+	_rod(model, Vector3(-0.31, 0.22, 0.38), Vector3(-0.25, 0.48, 0.53), 0.026, metal)
+	_rod(model, Vector3(0.31, 0.22, 0.38), Vector3(0.25, 0.48, 0.53), 0.026, metal)
 	# Exposed pedal tray and steering support visible in the open cockpit.
-	_box(kart, Vector3(0.0, 0.19, -0.48), Vector3(0.48, 0.045, 0.36), metal)
-	_rod(kart, Vector3(-0.19, 0.22, -0.58), Vector3(-0.19, 0.25, -0.83), 0.025, silver)
-	_rod(kart, Vector3(0.19, 0.22, -0.58), Vector3(0.19, 0.25, -0.83), 0.025, silver)
+	_box(model, Vector3(0.0, 0.19, -0.48), Vector3(0.48, 0.045, 0.36), metal)
+	_rod(model, Vector3(-0.19, 0.22, -0.58), Vector3(-0.19, 0.25, -0.83), 0.025, silver)
+	_rod(model, Vector3(0.19, 0.22, -0.58), Vector3(0.19, 0.25, -0.83), 0.025, silver)
 
 	# Steering column and three-spoke wheel in front of the driver.
-	_rod(kart, Vector3(0.0, 0.55, -0.38), Vector3(0.0, 0.77, -0.72), 0.035, metal)
-	_torus(kart, Vector3(0.0, 0.78, -0.74), 0.23, 0.035, black)
-	_rod(kart, Vector3(0.0, 0.78, -0.74), Vector3(0.0, 0.78, -0.53), 0.025, silver)
-	_rod(kart, Vector3(0.0, 0.78, -0.74), Vector3(-0.16, 0.78, -0.83), 0.022, silver)
-	_rod(kart, Vector3(0.0, 0.78, -0.74), Vector3(0.16, 0.78, -0.83), 0.022, silver)
+	_rod(model, Vector3(0.0, 0.55, -0.38), Vector3(0.0, 0.77, -0.72), 0.035, metal)
+	_torus(model, Vector3(0.0, 0.78, -0.74), 0.23, 0.035, black)
+	_rod(model, Vector3(0.0, 0.78, -0.74), Vector3(0.0, 0.78, -0.53), 0.025, silver)
+	_rod(model, Vector3(0.0, 0.78, -0.74), Vector3(-0.16, 0.78, -0.83), 0.022, silver)
+	_rod(model, Vector3(0.0, 0.78, -0.74), Vector3(0.16, 0.78, -0.83), 0.022, silver)
 
 	# Nassau panel rises above the steering wheel, red/white/yellow livery.
-	_sphere(kart, Vector3(0.0, 0.88, -0.72), Vector3(0.63, 0.10, 0.54), red)
-	_sphere(kart, Vector3(0.0, 0.945, -0.76), Vector3(0.48, 0.025, 0.43), white)
-	_sphere(kart, Vector3(0.0, 0.963, -0.79), Vector3(0.36, 0.018, 0.32), red)
-	_sphere(kart, Vector3(0.0, 0.979, -0.86), Vector3(0.20, 0.014, 0.18), yellow)
-	_rod(kart, Vector3(-0.32, 0.62, -0.43), Vector3(-0.24, 0.89, -0.67), 0.025, metal)
-	_rod(kart, Vector3(0.32, 0.62, -0.43), Vector3(0.24, 0.89, -0.67), 0.025, metal)
+	_sphere(model, Vector3(0.0, 0.88, -0.72), Vector3(0.63, 0.10, 0.54), red)
+	_sphere(model, Vector3(0.0, 0.945, -0.76), Vector3(0.48, 0.025, 0.43), white)
+	_sphere(model, Vector3(0.0, 0.963, -0.79), Vector3(0.36, 0.018, 0.32), red)
+	_sphere(model, Vector3(0.0, 0.979, -0.86), Vector3(0.20, 0.014, 0.18), yellow)
+	_rod(model, Vector3(-0.32, 0.62, -0.43), Vector3(-0.24, 0.89, -0.67), 0.025, metal)
+	_rod(model, Vector3(0.32, 0.62, -0.43), Vector3(0.24, 0.89, -0.67), 0.025, metal)
 
-	# Rotax 125 power unit on the right rear, radiator on the left,
-	# exhaust expansion chamber, chain, sprocket and fuel tank.
-	_box(kart, Vector3(0.43, 0.40, 0.62), Vector3(0.38, 0.42, 0.48), metal)
-	_cylinder(kart, Vector3(0.43, 0.43, 0.42), Vector3(0.30, 0.30, 0.18), Color(0.22, 0.24, 0.26))
-	_sphere(kart, Vector3(0.47, 0.31, 0.91), Vector3(0.24, 0.20, 0.29), Color(0.28, 0.30, 0.31))
-	_rod(kart, Vector3(0.50, 0.36, 0.55), Vector3(0.76, 0.27, 0.84), 0.055, silver)
-	_cylinder(kart, Vector3(0.76, 0.27, 0.84), Vector3(0.12, 0.12, 0.08), Color(0.68, 0.58, 0.23), true)
-	_box(kart, Vector3(-0.43, 0.53, 0.22), Vector3(0.28, 0.42, 0.34), silver)
-	for fin in range(5):
-		_box(kart, Vector3(-0.43, 0.36 + float(fin) * 0.075, 0.22), Vector3(0.30, 0.018, 0.36), metal)
-	_sphere(kart, Vector3(0.0, 0.55, 0.82), Vector3(0.34, 0.20, 0.30), Color(0.18, 0.20, 0.21))
-	_box(kart, Vector3(0.0, 0.67, 0.80), Vector3(0.28, 0.05, 0.25), Color(0.08, 0.10, 0.11))
-	# Engine hardware: cylinder head fins, exhaust header, silencer and rear brake assembly.
-	for fin in range(6):
-		_box(kart, Vector3(0.43, 0.57 + float(fin) * 0.045, 0.40), Vector3(0.34, 0.018, 0.30), silver)
-	_rod(kart, Vector3(0.47, 0.36, 0.46), Vector3(0.60, 0.30, 0.70), 0.075, metal)
-	_rod(kart, Vector3(0.60, 0.30, 0.70), Vector3(0.73, 0.28, 0.91), 0.085, metal)
-	_cylinder(kart, Vector3(0.73, 0.28, 0.99), Vector3(0.16, 0.16, 0.34), silver)
-	# Rear brake disc and hub on the left side of the axle.
-	_cylinder(kart, Vector3(-0.61, 0.31, 0.70), Vector3(0.34, 0.34, 0.035), silver, true)
-	_cylinder(kart, Vector3(-0.63, 0.31, 0.70), Vector3(0.15, 0.15, 0.045), metal, true)
-	# Chain run and sprocket are deliberately exposed in the reference-style side view.
-	_rod(kart, Vector3(0.60, 0.22, 0.54), Vector3(0.76, 0.22, 0.91), 0.018, Color(0.18, 0.19, 0.20))
-	_rod(kart, Vector3(0.76, 0.22, 0.91), Vector3(0.60, 0.22, 1.02), 0.018, Color(0.18, 0.19, 0.20))
+	_build_rotax_engine(model, metal, silver, black)
+	_build_radiator(model, metal, silver, black)
+
+func _build_rotax_engine(parent: Node3D, metal: Color, silver: Color, black: Color) -> void:
+	# Detailed visual approximation of a Rotax MAX 125 liquid-cooled engine.
+	# Crankcase, gearbox cover, cylinder barrel and finned cylinder head.
+	_box(parent, Vector3(0.43, 0.43, 0.63), Vector3(0.42, 0.38, 0.46), Color(0.24, 0.27, 0.29))
+	_cylinder(parent, Vector3(0.43, 0.46, 0.43), Vector3(0.34, 0.34, 0.22), Color(0.36, 0.38, 0.39))
+	_cylinder(parent, Vector3(0.43, 0.69, 0.43), Vector3(0.32, 0.35, 0.25), Color(0.48, 0.50, 0.51))
+	for fin in range(7):
+		_box(parent, Vector3(0.43, 0.59 + float(fin) * 0.045, 0.43), Vector3(0.39, 0.018, 0.30), silver)
+	# Head cap, spark plug and HT lead.
+	_cylinder(parent, Vector3(0.43, 0.88, 0.43), Vector3(0.13, 0.13, 0.12), black)
+	_rod(parent, Vector3(0.43, 0.91, 0.43), Vector3(0.51, 1.02, 0.50), 0.025, Color(0.08, 0.10, 0.12))
+	# Intake manifold, carburettor body and airbox.
+	_rod(parent, Vector3(0.23, 0.48, 0.48), Vector3(0.10, 0.48, 0.30), 0.075, metal)
+	_cylinder(parent, Vector3(0.06, 0.48, 0.28), Vector3(0.17, 0.17, 0.24), silver)
+	_box(parent, Vector3(0.05, 0.62, 0.19), Vector3(0.28, 0.24, 0.28), black)
+	# Exhaust header sweeps down and rearward into expansion chamber and silencer.
+	_rod(parent, Vector3(0.58, 0.48, 0.53), Vector3(0.72, 0.34, 0.68), 0.055, silver)
+	_sphere(parent, Vector3(0.78, 0.29, 0.79), Vector3(0.24, 0.17, 0.39), metal)
+	_rod(parent, Vector3(0.79, 0.29, 0.91), Vector3(0.82, 0.27, 1.12), 0.055, silver)
+	_cylinder(parent, Vector3(0.82, 0.27, 1.16), Vector3(0.13, 0.13, 0.36), black)
+	# Starter housing, clutch cover bolts and visible fasteners.
+	_cylinder(parent, Vector3(0.66, 0.43, 0.57), Vector3(0.25, 0.25, 0.10), silver, true)
+	for i in range(6):
+		var a := TAU * float(i) / 6.0
+		_sphere(parent, Vector3(0.66, 0.43 + cos(a) * 0.095, 0.57 + sin(a) * 0.095), Vector3(0.035, 0.035, 0.035), black)
+	# Rear sprocket and chain run on the drive side.
+	_cylinder(parent, Vector3(0.76, 0.31, 0.70), Vector3(0.30, 0.30, 0.045), silver, true)
+	_rod(parent, Vector3(0.76, 0.20, 0.55), Vector3(0.76, 0.20, 0.93), 0.018, black)
+	_rod(parent, Vector3(0.76, 0.20, 0.93), Vector3(0.76, 0.20, 0.55), 0.018, black)
+	# Engine mount plates.
+	_box(parent, Vector3(0.45, 0.20, 0.60), Vector3(0.48, 0.07, 0.48), metal)
+
+func _build_radiator(parent: Node3D, metal: Color, silver: Color, black: Color) -> void:
+	# Tall side-mounted Rotax-style water radiator with end tanks and dense cooling fins.
+	_box(parent, Vector3(-0.49, 0.60, 0.22), Vector3(0.12, 0.62, 0.48), Color(0.20, 0.23, 0.25))
+	_box(parent, Vector3(-0.49, 0.91, 0.22), Vector3(0.17, 0.08, 0.53), silver)
+	_box(parent, Vector3(-0.49, 0.29, 0.22), Vector3(0.17, 0.08, 0.53), silver)
+	for fin in range(17):
+		var z := 0.22 - 0.225 + float(fin) * 0.028
+		_box(parent, Vector3(-0.56, 0.60, z), Vector3(0.025, 0.53, 0.012), Color(0.57, 0.60, 0.61))
+	# Radiator side rails, filler neck and cap.
+	_rod(parent, Vector3(-0.59, 0.30, -0.02), Vector3(-0.59, 0.90, -0.02), 0.025, metal)
+	_rod(parent, Vector3(-0.59, 0.30, 0.46), Vector3(-0.59, 0.90, 0.46), 0.025, metal)
+	_cylinder(parent, Vector3(-0.49, 0.99, 0.22), Vector3(0.13, 0.13, 0.06), silver)
+	# Coolant hoses run from radiator to engine.
+	_rod(parent, Vector3(-0.49, 0.30, 0.18), Vector3(-0.22, 0.32, 0.38), 0.035, black)
+	_rod(parent, Vector3(-0.49, 0.90, 0.26), Vector3(-0.18, 0.76, 0.43), 0.035, black)
+	# Mounting brackets and rubber isolators.
+	_rod(parent, Vector3(-0.48, 0.40, 0.22), Vector3(-0.72, 0.33, 0.22), 0.025, silver)
+	_rod(parent, Vector3(-0.48, 0.80, 0.22), Vector3(-0.72, 0.88, 0.22), 0.025, silver)
+
+func _build_driver_model() -> void:
+	# Separate, independently renderable seated driver assembly.
+	var d := driver_visual
+	var suit := Color(0.72, 0.035, 0.025)
+	var suit_dark := Color(0.12, 0.13, 0.15)
+	var white := Color(0.90, 0.90, 0.85)
+	var visor := Color(0.035, 0.075, 0.10)
+	# Seated torso, shoulders and padded suit panels.
+	_sphere(d, Vector3(0.0, 0.68, 0.34), Vector3(0.48, 0.52, 0.34), suit)
+	_sphere(d, Vector3(0.0, 0.87, 0.31), Vector3(0.58, 0.22, 0.32), suit)
+	_sphere(d, Vector3(0.0, 0.47, 0.48), Vector3(0.43, 0.20, 0.34), suit_dark)
+	# White shoulder stripes and chest panel.
+	_box(d, Vector3(-0.22, 0.87, 0.13), Vector3(0.075, 0.28, 0.025), white)
+	_box(d, Vector3(0.22, 0.87, 0.13), Vector3(0.075, 0.28, 0.025), white)
+	_box(d, Vector3(0.0, 0.76, 0.145), Vector3(0.23, 0.18, 0.025), suit_dark)
+	# Arms reach forward to the wheel, with articulated upper arms, forearms and gloves.
+	for side in [-1.0, 1.0]:
+		_rod(d, Vector3(side * 0.22, 0.82, 0.27), Vector3(side * 0.36, 0.72, -0.02), 0.105, suit)
+		_sphere(d, Vector3(side * 0.36, 0.72, -0.02), Vector3(0.20, 0.20, 0.20), suit_dark)
+		_rod(d, Vector3(side * 0.36, 0.72, -0.02), Vector3(side * 0.18, 0.78, -0.46), 0.085, suit)
+		_sphere(d, Vector3(side * 0.18, 0.78, -0.49), Vector3(0.15, 0.12, 0.14), suit_dark)
+		_sphere(d, Vector3(side * 0.18, 0.78, -0.56), Vector3(0.14, 0.10, 0.12), black)
+	# Legs are bent forward in the seated driving position, with boots and knee panels.
+	for side in [-1.0, 1.0]:
+		_sphere(d, Vector3(side * 0.17, 0.40, 0.40), Vector3(0.23, 0.20, 0.36), suit)
+		_rod(d, Vector3(side * 0.17, 0.39, 0.27), Vector3(side * 0.17, 0.28, -0.38), 0.105, suit)
+		_sphere(d, Vector3(side * 0.17, 0.23, -0.48), Vector3(0.19, 0.13, 0.32), suit_dark)
+		_box(d, Vector3(side * 0.17, 0.46, 0.22), Vector3(0.18, 0.045, 0.12), white)
+	# Helmet with lower rim, shell, chin guard, visor, vents and crown graphics.
+	_sphere(d, Vector3(0.0, 1.16, 0.20), Vector3(0.39, 0.43, 0.38), white)
+	_sphere(d, Vector3(0.0, 1.08, 0.01), Vector3(0.32, 0.20, 0.27), suit)
+	_sphere(d, Vector3(0.0, 1.18, -0.005), Vector3(0.345, 0.18, 0.10), visor)
+	_box(d, Vector3(0.0, 1.35, 0.18), Vector3(0.30, 0.035, 0.22), suit)
+	_box(d, Vector3(-0.17, 1.28, 0.12), Vector3(0.035, 0.035, 0.19), suit)
+	_box(d, Vector3(0.17, 1.28, 0.12), Vector3(0.035, 0.035, 0.19), suit)
+	_box(d, Vector3(0.0, 1.16, -0.065), Vector3(0.22, 0.035, 0.025), white)
+	for side in [-1.0, 1.0]:
+		_sphere(d, Vector3(side * 0.19, 1.16, 0.18), Vector3(0.06, 0.13, 0.10), suit_dark)
+	# Separate safety harness over the suit.
+	_rod(d, Vector3(-0.19, 0.91, 0.12), Vector3(0.0, 0.53, 0.18), 0.035, white)
+	_rod(d, Vector3(0.19, 0.91, 0.12), Vector3(0.0, 0.53, 0.18), 0.035, white)
+	_box(d, Vector3(0.0, 0.70, 0.10), Vector3(0.10, 0.09, 0.035), silver)
 
 func _rod(parent: Node3D, a: Vector3, b: Vector3, radius: float, color: Color) -> void:
 	var direction := b - a
@@ -503,7 +594,7 @@ func _create_hud() -> void:
 		right_col.add_child(bar)
 		tyre_bars.append(bar)
 	var controls := Label.new()
-	controls.text = "W / ↑ ACCELERATE     S / ↓ BRAKE\nA / ← LEFT       D / → RIGHT       R RESET"
+	controls.text = "W / ↑ ACCELERATE     S / ↓ BRAKE\nA / ← LEFT       D / → RIGHT       R RESET\n1 KART ONLY   2 DRIVER ONLY   3 BOTH"
 	controls.position = Vector2(22, -54)
 	controls.anchor_top = 1.0
 	controls.anchor_bottom = 1.0
