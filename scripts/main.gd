@@ -128,7 +128,7 @@ func _create_track() -> void:
 	for i in range(track_points.size()):
 		var p := track_points[i]
 		var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
-		var side := Vector3(-tangent.z, 0.0, tangent.x)
+		var side: Vector3 = Vector3(-tangent.z, 0.0, tangent.x)
 		var left := p + side * TRACK_WIDTH * 0.5
 		var right := p - side * TRACK_WIDTH * 0.5
 		var next_p := track_points[(i + 1) % track_points.size()]
@@ -188,7 +188,7 @@ func _add_track_edges() -> void:
 		for i in range(track_points.size()):
 			var p := track_points[i]
 			var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
-			var side := Vector3(-tangent.z, 0.0, tangent.x) * side_sign
+			var side: Vector3 = Vector3(-tangent.z, 0.0, tangent.x) * side_sign
 			inner.append(p + side * (TRACK_WIDTH * 0.5 - 0.19) + Vector3.UP * 0.052)
 			outer.append(p + side * (TRACK_WIDTH * 0.5 - 0.04) + Vector3.UP * 0.052)
 		_add_ribbon(inner, outer, Color(0.91, 0.91, 0.86))
@@ -281,7 +281,7 @@ func _add_rubbered_racing_line() -> void:
 		var next_dir := (nxt - p).normalized()
 		var turn := atan2(prev_dir.cross(next_dir).y, prev_dir.dot(next_dir))
 		var tangent := (prev_dir + next_dir).normalized()
-		var side := Vector3(-tangent.z, 0.0, tangent.x)
+		var side: Vector3 = Vector3(-tangent.z, 0.0, tangent.x)
 		var inside_offset := -signf(turn) * minf(absf(turn) * 8.0, 0.72)
 		var centre := p + side * inside_offset + Vector3.UP * 0.048
 		inner.append(centre - side * 0.30)
@@ -297,7 +297,7 @@ func _add_track_aprons() -> void:
 		for i in range(track_points.size()):
 			var p := track_points[i]
 			var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
-			var side := Vector3(-tangent.z, 0.0, tangent.x) * side_sign
+			var side: Vector3 = Vector3(-tangent.z, 0.0, tangent.x) * side_sign
 			inner.append(p + side * (TRACK_WIDTH * 0.5 + 0.16) + Vector3.UP * 0.012)
 			outer.append(p + side * (TRACK_WIDTH * 0.5 + 3.2) + Vector3.UP * 0.008)
 		_add_ribbon(inner, outer, Color(0.22, 0.235, 0.24))
@@ -320,7 +320,7 @@ func _add_gravel_traps() -> void:
 			continue
 		var tangent := (prev_dir + next_dir).normalized()
 		var outside_sign := 1.0 if signed_turn > 0.0 else -1.0
-		var side := Vector3(-tangent.z, 0.0, tangent.x) * outside_sign
+		var side: Vector3 = Vector3(-tangent.z, 0.0, tangent.x) * outside_sign
 		var next_tangent := (next_dir + (track_points[(i + 2) % track_points.size()] - nxt).normalized()).normalized()
 		var next_side := Vector3(-next_tangent.z, 0.0, next_tangent.x) * outside_sign
 		var inner_a := p + side * (TRACK_WIDTH * 0.5 + 3.35) + Vector3.UP * 0.018
@@ -388,7 +388,7 @@ func _add_kerbs() -> void:
 			continue
 		var p := track_points[i]
 		var tangent := (prev_dir + next_dir).normalized()
-		var side := Vector3(-tangent.z, 0.0, tangent.x)
+		var side: Vector3 = Vector3(-tangent.z, 0.0, tangent.x)
 		var next_p := track_points[(i + 1) % track_points.size()]
 		var next_tangent := (track_points[(i + 2) % track_points.size()] - p).normalized()
 		var next_side := Vector3(-next_tangent.z, 0.0, next_tangent.x)
@@ -1131,7 +1131,7 @@ func _add_safety_barriers() -> void:
 			var prev_dir := (p - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
 			var next_dir := (track_points[(i + 1) % track_points.size()] - p).normalized()
 			var tangent := (prev_dir + next_dir).normalized()
-			var side := Vector3(-tangent.z, 0.0, tangent.x) * side_sign
+			var side: Vector3 = Vector3(-tangent.z, 0.0, tangent.x) * side_sign
 			var turn := absf(atan2(prev_dir.cross(next_dir).y, prev_dir.dot(next_dir)))
 			var barrier_pos := p + side * (TRACK_WIDTH * 0.5 + 10.2)
 			if turn > 0.012:
@@ -1166,7 +1166,7 @@ func _add_perimeter_fence() -> void:
 		for i in range(0, track_points.size(), 10):
 			var p := track_points[i]
 			var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
-			var side := Vector3(-tangent.z, 0.0, tangent.x) * side_sign
+			var side: Vector3 = Vector3(-tangent.z, 0.0, tangent.x) * side_sign
 			var post_pos := p + side * 19.0
 			_box(self, post_pos + Vector3.UP * 1.15, Vector3(0.12, 2.3, 0.12), Color(0.30, 0.34, 0.36))
 			for rail_y in [0.85, 1.75]:
@@ -1188,7 +1188,7 @@ func _add_marshal_posts() -> void:
 	for i in range(12, track_points.size(), 20):
 		var p := track_points[i]
 		var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
-		var side := Vector3(-tangent.z, 0.0, tangent.x)
+		var side: Vector3 = Vector3(-tangent.z, 0.0, tangent.x)
 		var post_pos := p + side * 14.0
 		_box(self, post_pos + Vector3.UP * 0.38, Vector3(1.0, 0.76, 0.85), Color(0.88, 0.72, 0.12))
 		_box(self, post_pos + Vector3.UP * 1.08, Vector3(0.82, 0.52, 0.08), Color(0.10, 0.13, 0.15))
