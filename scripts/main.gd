@@ -134,33 +134,56 @@ func _catmull_rom_loop(points: Array[Vector3], subdivisions: int) -> Array[Vecto
 
 func _add_track_edges() -> void:
 	for side_sign in [-1.0, 1.0]:
+		var inner: Array[Vector3] = []
+		var outer: Array[Vector3] = []
 		for i in range(track_points.size()):
 			var p := track_points[i]
 			var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
 			var side := Vector3(-tangent.z, 0.0, tangent.x) * side_sign
-			var segment := MeshInstance3D.new()
-			var mesh := BoxMesh.new()
-			mesh.size = Vector3(0.16, 0.035, (track_points[(i + 1) % track_points.size()] - p).length() + 0.12)
-			segment.mesh = mesh
-			segment.position = (p + track_points[(i + 1) % track_points.size()]) * 0.5 + side * (TRACK_WIDTH * 0.5 - 0.08) + Vector3.UP * 0.06
-			segment.rotation.y = atan2(tangent.x, tangent.z)
-			segment.material_override = _mat(Color(0.88, 0.88, 0.82))
-			add_child(segment)
+			inner.append(p + side * (TRACK_WIDTH * 0.5 - 0.19) + Vector3.UP * 0.052)
+			outer.append(p + side * (TRACK_WIDTH * 0.5 - 0.04) + Vector3.UP * 0.052)
+		_add_ribbon(inner, outer, Color(0.91, 0.91, 0.86))
+
+func _add_ribbon(inner: Array[Vector3], outer: Array[Vector3], color: Color) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(inner.size()):
+		var j := (i + 1) % inner.size()
+		st.set_normal(Vector3.UP)
+		st.add_vertex(inner[i])
+		st.set_normal(Vector3.UP)
+		st.add_vertex(outer[i])
+		st.set_normal(Vector3.UP)
+		st.add_vertex(inner[j])
+		st.set_normal(Vector3.UP)
+		st.add_vertex(outer[i])
+		st.set_normal(Vector3.UP)
+		st.add_vertex(outer[j])
+		st.set_normal(Vector3.UP)
+		st.add_vertex(inner[j])
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.mesh = st.commit()
+	var material := _mat(color, 0.9)
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh_instance.material_override = material
+	add_child(mesh_instance)
 
 func _add_kerbs() -> void:
-	for i in range(0, track_points.size(), 5):
+	var section := 0
+	for i in range(0, track_points.size(), 3):
 		for sign_side in [-1.0, 1.0]:
 			var p := track_points[i]
 			var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
 			var side := Vector3(-tangent.z, 0.0, tangent.x) * sign_side
 			var kerb := MeshInstance3D.new()
 			var mesh := BoxMesh.new()
-			mesh.size = Vector3(2.2, 0.10, 0.72)
+			mesh.size = Vector3(1.05, 0.075, 0.62)
 			kerb.mesh = mesh
-			kerb.position = p + side * (TRACK_WIDTH * 0.5 + 0.18) + Vector3.UP * 0.07
+			kerb.position = p + side * (TRACK_WIDTH * 0.5 + 0.20) + Vector3.UP * 0.075
 			kerb.rotation.y = atan2(tangent.x, tangent.z)
-			kerb.material_override = _mat(Color(0.82, 0.10, 0.075))
+			kerb.material_override = _mat(Color(0.84, 0.08, 0.055) if section % 2 == 0 else Color(0.93, 0.93, 0.88))
 			add_child(kerb)
+		section += 1
 
 func _add_start_line() -> void:
 	var p := track_points[0]
