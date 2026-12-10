@@ -449,6 +449,8 @@ func _build_driver_model() -> void:
 	var suit_dark := Color(0.12, 0.13, 0.15)
 	var white := Color(0.90, 0.90, 0.85)
 	var visor := Color(0.035, 0.075, 0.10)
+	var black := Color(0.025, 0.028, 0.031)
+	var silver := Color(0.72, 0.74, 0.74)
 	# Seated torso, shoulders and padded suit panels.
 	_sphere(d, Vector3(0.0, 0.68, 0.34), Vector3(0.48, 0.52, 0.34), suit)
 	_sphere(d, Vector3(0.0, 0.87, 0.31), Vector3(0.58, 0.22, 0.32), suit)
