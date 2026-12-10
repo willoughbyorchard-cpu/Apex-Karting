@@ -5,12 +5,11 @@ class_name ApexKartPhysics
 ## All values are provisional. Calibrate against measured data before release.
 
 @export_group("Vehicle")
-@export var vehicle_mass_kg: float = 165.0 # kart + driver
+@export var vehicle_mass_kg: float = 165.0
 @export var wheelbase_m: float = 1.04
 @export var front_track_m: float = 1.18
 @export var rear_track_m: float = 1.16
 @export var cg_height_m: float = 0.24
-@export var yaw_inertia_kg_m2: float = 28.0
 
 @export_group("Tyres - simplified brush approximation")
 @export var front_cornering_stiffness: float = 1850.0
@@ -49,7 +48,6 @@ func _ready() -> void:
 	continuous_cd = true
 	linear_damp = 0.0
 	angular_damp = 0.12
-	_last_forward_speed = 0.0
 
 func _physics_process(_delta: float) -> void:
 	throttle_input = Input.get_action_strength("throttle")
@@ -68,19 +66,20 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var steer_angle := steer_input * max_steering_angle_rad / (1.0 + speed_mps * steering_speed_reduction)
 	var front_vx := lateral_speed + state.angular_velocity.y * wheelbase_m * 0.5
 	var rear_vx := lateral_speed - state.angular_velocity.y * wheelbase_m * 0.5
-	var safe_front_speed := max(abs(forward_speed), 1.5)
-	var safe_rear_speed := max(abs(forward_speed), 1.5)
-	var front_slip := atan2(front_vx, safe_front_speed) - steer_angle
-	var rear_slip := atan2(rear_vx, safe_rear_speed)
+	var front_slip := atan2(front_vx, max(abs(forward_speed), 1.5)) - steer_angle
+	var rear_slip := atan2(rear_vx, max(abs(forward_speed), 1.5))
 
 	var front_load := mass * 9.81 * front_static_load_fraction
 	var rear_load := mass * 9.81 * (1.0 - front_static_load_fraction)
-	var transfer := clamp(mass * longitudinal_g * cg_height_m / max(wheelbase_m, 0.1), -front_load * 0.6, rear_load * 0.6)
+	var transfer := mass * longitudinal_g * cg_height_m / max(wheelbase_m, 0.1)
+	transfer = clamp(transfer, -front_load * 0.6, rear_load * 0.6)
 	front_load = max(front_load - transfer, 100.0)
 	rear_load = max(rear_load + transfer, 100.0)
 
-	var front_force := clamp(-front_cornering_stiffness * front_slip, -min(max_lateral_force_per_axle_n, front_load * friction_coefficient), min(max_lateral_force_per_axle_n, front_load * friction_coefficient))
-	var rear_force := clamp(-rear_cornering_stiffness * rear_slip, -min(max_lateral_force_per_axle_n, rear_load * friction_coefficient), min(max_lateral_force_per_axle_n, rear_load * friction_coefficient))
+	var front_limit := min(max_lateral_force_per_axle_n, front_load * friction_coefficient)
+	var rear_limit := min(max_lateral_force_per_axle_n, rear_load * friction_coefficient)
+	var front_force := clamp(-front_cornering_stiffness * front_slip, -front_limit, front_limit)
+	var rear_force := clamp(-rear_cornering_stiffness * rear_slip, -rear_limit, rear_limit)
 	if handbrake_input > 0.1:
 		rear_force *= 1.0 - 0.35 * handbrake_input
 
@@ -97,7 +96,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	state.apply_force(basis * front_local, basis * Vector3(0.0, 0.0, -wheelbase_m * 0.5))
 	state.apply_force(basis * rear_local, basis * Vector3(0.0, 0.0, wheelbase_m * 0.5))
 
-	var yaw_moment := (front_force - rear_force) * wheelbase_m * 0.5
+	# A front lateral force at negative Z produces positive yaw about Y.
+	var yaw_moment := (rear_force - front_force) * wheelbase_m * 0.5
 	state.apply_torque(Vector3(0.0, yaw_moment, 0.0))
 
 	longitudinal_g = (forward_speed - _last_forward_speed) / max(dt, 0.0001) / 9.81

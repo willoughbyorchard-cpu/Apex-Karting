@@ -5,7 +5,6 @@ const KartPhysics = preload("res://scripts/kart_physics.gd")
 var kart: RigidBody3D
 var camera: Camera3D
 var hud: Label
-var lap_clock := 0.0
 
 func _ready() -> void:
 	_setup_input()
@@ -16,11 +15,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if kart:
-		lap_clock += delta
 		_update_camera(delta)
 		_update_hud()
 	if Input.is_action_just_pressed("reset_kart") and kart:
-		kart.reset_vehicle(Transform3D(Basis.IDENTITY, Vector3(0, 0.65, -12)))
+		kart.reset_vehicle(Transform3D(Basis.IDENTITY, Vector3(26, 0.65, 0)))
 
 func _setup_input() -> void:
 	_add_key_action("throttle", KEY_W)
@@ -105,7 +103,6 @@ func _create_oval_track() -> void:
 	track.material_override = _material(Color(0.105, 0.11, 0.12))
 	add_child(track)
 
-	# Simple visual kerbs on the outside edge. These are visual only in this prototype.
 	for i in range(48):
 		var angle := TAU * float(i) / 48.0
 		var kerb := MeshInstance3D.new()
@@ -120,10 +117,8 @@ func _create_oval_track() -> void:
 func _create_kart() -> void:
 	kart = RigidBody3D.new()
 	kart.set_script(KartPhysics)
-	kart.position = Vector3(0, 0.65, -12)
+	kart.position = Vector3(26, 0.65, 0)
 	kart.mass = 165.0
-	kart.collision_layer = 1
-	kart.collision_mask = 1
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(0.9, 0.32, 1.55)
@@ -166,7 +161,7 @@ func _create_camera() -> void:
 	camera.current = true
 	camera.fov = 78.0
 	add_child(camera)
-	camera.global_position = Vector3(0, 5, -19)
+	camera.global_position = Vector3(26, 5, 7)
 
 func _update_camera(delta: float) -> void:
 	var target := kart.global_position + kart.global_basis * Vector3(0, 3.2, 7.0)
