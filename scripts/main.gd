@@ -6,6 +6,8 @@ var kart: ApexKartPhysics
 var kart_visual: Node3D
 var driver_visual: Node3D
 var camera: Camera3D
+var wheel_visuals: Array[Node3D] = []
+var front_wheel_visuals: Array[Node3D] = []
 var track_points: Array[Vector3] = []
 var speed_label: Label
 var rpm_label: Label
@@ -29,6 +31,7 @@ func _process(delta: float) -> void:
 		return
 	session_seconds += delta
 	_update_camera(delta)
+	_update_kart_visuals()
 	_update_hud()
 	if Input.is_key_pressed(KEY_R):
 		kart.reset_vehicle(_starting_transform())
@@ -498,22 +501,31 @@ func _build_kart_model() -> void:
 	_rod(model, Vector3(-0.43, 0.14, 0.88), Vector3(0.43, 0.14, 0.88), 0.035, metal)
 	_rod(model, Vector3(-0.66, 0.16, 0.78), Vector3(0.66, 0.16, 0.78), 0.035, silver)
 
-	# Rear tyres are visibly wider and larger than the fronts, as on a Rotax kart.
+	# Each wheel is its own pivot so tyre rotation and front steering are visible.
 	for side in [-1.0, 1.0]:
 		var front_x := side * 0.69
 		var rear_x := side * 0.76
-		# Sculpted pneumatic tyres with rounded shoulders and sidewall profiles.
-		_add_tire(model, Vector3(front_x, 0.28, -0.66), 0.205, 0.115, black)
-		_add_tire(model, Vector3(rear_x, 0.31, 0.70), 0.245, 0.155, black)
-		# Recessed wheel centres, bead seats, machined hubs and fasteners.
-		_cylinder(model, Vector3(front_x + side * 0.112, 0.28, -0.66), Vector3(0.255, 0.255, 0.025), Color(0.105, 0.115, 0.12), true)
-		_cylinder(model, Vector3(rear_x + side * 0.151, 0.31, 0.70), Vector3(0.30, 0.30, 0.028), Color(0.105, 0.115, 0.12), true)
-		_cylinder(model, Vector3(front_x + side * 0.13, 0.28, -0.66), Vector3(0.105, 0.105, 0.035), silver, true)
-		_cylinder(model, Vector3(rear_x + side * 0.174, 0.31, 0.70), Vector3(0.125, 0.125, 0.038), silver, true)
+		var front_wheel := Node3D.new()
+		front_wheel.name = "FrontWheel_%s" % ("L" if side < 0.0 else "R")
+		front_wheel.position = Vector3(front_x, 0.28, -0.66)
+		model.add_child(front_wheel)
+		wheel_visuals.append(front_wheel)
+		front_wheel_visuals.append(front_wheel)
+		_add_tire(front_wheel, Vector3.ZERO, 0.205, 0.115, black)
+		_cylinder(front_wheel, Vector3(side * 0.112, 0.0, 0.0), Vector3(0.255, 0.255, 0.025), Color(0.105, 0.115, 0.12), true)
+		_cylinder(front_wheel, Vector3(side * 0.13, 0.0, 0.0), Vector3(0.105, 0.105, 0.035), silver, true)
+		var rear_wheel := Node3D.new()
+		rear_wheel.name = "RearWheel_%s" % ("L" if side < 0.0 else "R")
+		rear_wheel.position = Vector3(rear_x, 0.31, 0.70)
+		model.add_child(rear_wheel)
+		wheel_visuals.append(rear_wheel)
+		_add_tire(rear_wheel, Vector3.ZERO, 0.245, 0.155, black)
+		_cylinder(rear_wheel, Vector3(side * 0.151, 0.0, 0.0), Vector3(0.30, 0.30, 0.028), Color(0.105, 0.115, 0.12), true)
+		_cylinder(rear_wheel, Vector3(side * 0.174, 0.0, 0.0), Vector3(0.125, 0.125, 0.038), silver, true)
 		for bolt in range(5):
 			var bolt_angle := TAU * float(bolt) / 5.0
-			_sphere(model, Vector3(front_x + side * 0.135, 0.28 + cos(bolt_angle) * 0.085, -0.66 + sin(bolt_angle) * 0.085), Vector3(0.018, 0.018, 0.018), silver)
-			_sphere(model, Vector3(rear_x + side * 0.18, 0.31 + cos(bolt_angle) * 0.10, 0.70 + sin(bolt_angle) * 0.10), Vector3(0.02, 0.02, 0.02), silver)
+			_sphere(front_wheel, Vector3(side * 0.135, cos(bolt_angle) * 0.085, sin(bolt_angle) * 0.085), Vector3(0.018, 0.018, 0.018), silver)
+			_sphere(rear_wheel, Vector3(side * 0.18, cos(bolt_angle) * 0.10, sin(bolt_angle) * 0.10), Vector3(0.02, 0.02, 0.02), silver)
 
 	# Front stub axles, steering arms and tie rods.
 		_rod(model, Vector3(side * 0.40, 0.20, -0.58), Vector3(side * 0.69, 0.24, -0.66), 0.035, silver)
@@ -851,6 +863,13 @@ func _torus(parent: Node3D, pos: Vector3, radius: float, thickness: float, color
 	node.rotation.x = PI * 0.5
 	node.material_override = _mat(color)
 	parent.add_child(node)
+
+func _update_kart_visuals() -> void:
+	# Rotate complete wheel assemblies and steer the front kingpins together.
+	for wheel in wheel_visuals:
+		wheel.rotation.x = kart.wheel_spin
+	for wheel in front_wheel_visuals:
+		wheel.rotation.y = kart.steering_visual * 0.72
 
 func _create_camera() -> void:
 	camera = Camera3D.new()
