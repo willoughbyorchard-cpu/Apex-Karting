@@ -59,17 +59,31 @@ func _create_world() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.0
 	env.ssao_enabled = true
-	env.ssao_radius = 2.0
-	env.ssao_intensity = 1.4
+	env.ssao_radius = 1.35
+	env.ssao_intensity = 1.65
+	env.ssao_power = 1.35
 	env.ssil_enabled = true
-	env.ssil_radius = 3.0
-	env.ssil_intensity = 0.55
+	env.ssil_radius = 5.0
+	env.ssil_intensity = 0.7
+	env.glow_enabled = true
+	env.glow_intensity = 0.18
+	env.glow_strength = 0.65
+	env.glow_bloom = 0.08
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.66, 0.72, 0.76)
+	env.fog_density = 0.0008
+	env.fog_sky_affect = 0.12
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48.0, -28.0, 0.0)
-	sun.light_energy = 1.15
+	sun.rotation_degrees = Vector3(-42.0, -32.0, 0.0)
+	sun.light_color = Color(1.0, 0.965, 0.91)
+	sun.light_energy = 1.25
 	sun.shadow_enabled = true
+	sun.shadow_bias = 0.035
+	sun.shadow_normal_bias = 1.2
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 190.0
 	add_child(sun)
 
 func _create_ground() -> void:
@@ -841,15 +855,25 @@ func _torus(parent: Node3D, pos: Vector3, radius: float, thickness: float, color
 func _create_camera() -> void:
 	camera = Camera3D.new()
 	camera.current = true
-	camera.fov = 72.0
+	camera.fov = 74.0
+	camera.near = 0.08
+	camera.far = 1200.0
 	add_child(camera)
-	camera.global_position = kart.global_position + Vector3(0, 4, 8)
+	camera.global_position = kart.global_position + Vector3(0, 4.2, 8.5)
 
 func _update_camera(delta: float) -> void:
 	var forward := -kart.global_basis.z
-	var target := kart.global_position - forward * 6.5 + Vector3.UP * 2.7
-	camera.global_position = camera.global_position.lerp(target, 1.0 - exp(-4.0 * delta))
-	camera.look_at(kart.global_position + Vector3.UP * 0.55)
+	var speed_factor := clampf(kart.speed_mps / 34.0, 0.0, 1.0)
+	var follow_distance := lerpf(7.2, 8.4, speed_factor)
+	var follow_height := lerpf(3.0, 3.45, speed_factor)
+	var target := kart.global_position - forward * follow_distance + Vector3.UP * follow_height
+	camera.global_position = camera.global_position.lerp(target, 1.0 - exp(-3.8 * delta))
+	var look_ahead := kart.global_position + forward * (0.9 + speed_factor * 1.5) + Vector3.UP * 0.48
+	camera.look_at(look_ahead)
+	var target_fov := 74.0 + speed_factor * 8.0
+	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-2.2 * delta))
+	var camera_roll := -kart.steer_input * speed_factor * 0.018
+	camera.rotation.z = lerpf(camera.rotation.z, camera_roll, 1.0 - exp(-2.8 * delta))
 
 func _create_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -928,17 +952,28 @@ float hash21(vec2 p) {
 	p += dot(p, p + 45.32);
 	return fract(p.x * p.y);
 }
+float value_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = hash21(i);
+	float b = hash21(i + vec2(1.0, 0.0));
+	float c = hash21(i + vec2(0.0, 1.0));
+	float d = hash21(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
 void fragment() {
 	vec2 p = world_pos.xz;
-	float broad = hash21(floor(p * 0.42));
-	float fine = hash21(floor(p * 8.0));
-	float grain = hash21(floor(p * 38.0));
-	float variation = (broad - 0.5) * 0.10 + (fine - 0.5) * 0.075 + (grain - 0.5) * 0.055;
-	vec3 asphalt_a = vec3(0.040, 0.044, 0.049);
-	vec3 asphalt_b = vec3(0.092, 0.096, 0.101);
-	ALBEDO = mix(asphalt_a, asphalt_b, clamp(0.43 + variation, 0.0, 1.0));
-	ROUGHNESS = 0.94;
-	SPECULAR = 0.16;
+	float broad = value_noise(p * 0.42);
+	float fine = value_noise(p * 5.5);
+	float grain = hash21(floor(p * 34.0));
+	float fleck = hash21(floor(p * 92.0));
+	float variation = (broad - 0.5) * 0.13 + (fine - 0.5) * 0.065 + (grain - 0.5) * 0.035 + (fleck - 0.5) * 0.018;
+	vec3 asphalt_a = vec3(0.036, 0.040, 0.045);
+	vec3 asphalt_b = vec3(0.105, 0.108, 0.112);
+	ALBEDO = mix(asphalt_a, asphalt_b, clamp(0.47 + variation, 0.0, 1.0));
+	ROUGHNESS = 0.91;
+	SPECULAR = 0.19;
 }
 """
 	var material := ShaderMaterial.new()
