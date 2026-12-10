@@ -343,12 +343,6 @@ func _build_kart_model() -> void:
 		_rod(kart, Vector3(side * 0.48, 0.16, -0.40), Vector3(side * 0.65, 0.22, -0.36), 0.025, silver)
 		_rod(kart, Vector3(side * 0.48, 0.16, 0.55), Vector3(side * 0.65, 0.22, 0.48), 0.025, silver)
 
-	# Seat with high back, headrest and visible mounting stays.
-	_sphere(kart, Vector3(0.0, 0.34, 0.35), Vector3(0.49, 0.18, 0.58), black)
-	_sphere(kart, Vector3(0.0, 0.58, 0.58), Vector3(0.48, 0.60, 0.20), black)
-	_rod(kart, Vector3(-0.31, 0.18, 0.45), Vector3(-0.24, 0.42, 0.52), 0.025, metal)
-	_rod(kart, Vector3(0.31, 0.18, 0.45), Vector3(0.24, 0.42, 0.52), 0.025, metal)
-
 	# Empty cockpit: the reference photograph shows the kart without a driver.
 	# Deep black moulded bucket seat with visible rolled rim and side supports.
 	_sphere(kart, Vector3(0.0, 0.37, 0.34), Vector3(0.43, 0.15, 0.52), black)
