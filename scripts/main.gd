@@ -123,6 +123,7 @@ func _create_track() -> void:
 	add_child(road)
 	_add_track_edges()
 	_add_track_aprons()
+	_add_gravel_traps()
 	_add_kerbs()
 	_add_start_line()
 	_add_paddock()
@@ -201,6 +202,78 @@ func _add_track_aprons() -> void:
 			inner.append(p + side * (TRACK_WIDTH * 0.5 + 0.16) + Vector3.UP * 0.012)
 			outer.append(p + side * (TRACK_WIDTH * 0.5 + 3.2) + Vector3.UP * 0.008)
 		_add_ribbon(inner, outer, Color(0.22, 0.235, 0.24))
+
+
+func _add_gravel_traps() -> void:
+	# Textured gravel beds on the outside of the tighter bends. These sit beyond
+	# the paved apron and are visual track dressing, not yet a physical surface.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var patches := 0
+	for i in range(track_points.size()):
+		var prev := track_points[(i - 1 + track_points.size()) % track_points.size()]
+		var p := track_points[i]
+		var nxt := track_points[(i + 1) % track_points.size()]
+		var prev_dir := (p - prev).normalized()
+		var next_dir := (nxt - p).normalized()
+		var signed_turn := atan2(prev_dir.cross(next_dir).y, prev_dir.dot(next_dir))
+		if absf(signed_turn) < 0.018:
+			continue
+		var tangent := (prev_dir + next_dir).normalized()
+		var outside_sign := 1.0 if signed_turn > 0.0 else -1.0
+		var side := Vector3(-tangent.z, 0.0, tangent.x) * outside_sign
+		var next_tangent := (next_dir + (track_points[(i + 2) % track_points.size()] - nxt).normalized()).normalized()
+		var next_side := Vector3(-next_tangent.z, 0.0, next_tangent.x) * outside_sign
+		var inner_a := p + side * (TRACK_WIDTH * 0.5 + 3.35) + Vector3.UP * 0.018
+		var outer_a := p + side * (TRACK_WIDTH * 0.5 + 8.0) + Vector3.UP * 0.012
+		var inner_b := nxt + next_side * (TRACK_WIDTH * 0.5 + 3.35) + Vector3.UP * 0.018
+		var outer_b := nxt + next_side * (TRACK_WIDTH * 0.5 + 8.0) + Vector3.UP * 0.012
+		st.set_normal(Vector3.UP)
+		st.add_vertex(inner_a)
+		st.set_normal(Vector3.UP)
+		st.add_vertex(outer_a)
+		st.set_normal(Vector3.UP)
+		st.add_vertex(inner_b)
+		st.set_normal(Vector3.UP)
+		st.add_vertex(outer_a)
+		st.set_normal(Vector3.UP)
+		st.add_vertex(outer_b)
+		st.set_normal(Vector3.UP)
+		st.add_vertex(inner_b)
+		patches += 1
+	if patches == 0:
+		return
+	var gravel := MeshInstance3D.new()
+	gravel.mesh = st.commit()
+	gravel.material_override = _gravel_material()
+	add_child(gravel)
+
+func _gravel_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+varying vec3 world_pos;
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+float hash21(vec2 p) {
+	p = fract(p * vec2(127.1, 311.7));
+	p += dot(p, p + 19.19);
+	return fract(p.x * p.y);
+}
+void fragment() {
+	vec2 p = world_pos.xz;
+	float coarse = hash21(floor(p * 1.8));
+	float stones = hash21(floor(p * 13.0));
+	float grit = hash21(floor(p * 55.0));
+	float v = (coarse - 0.5) * 0.18 + (stones - 0.5) * 0.24 + (grit - 0.5) * 0.12;
+	ALBEDO = vec3(0.30, 0.285, 0.25) + vec3(v);
+	ROUGHNESS = 1.0;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
 
 func _add_kerbs() -> void:
 	# Raised red/white kerb strips follow the circuit curvature instead of
