@@ -135,6 +135,7 @@ func _create_track() -> void:
 	_add_kerbs()
 	_add_start_line()
 	_add_paddock()
+	_add_spectator_grandstand()
 	_add_trees()
 	_add_circuit_infrastructure()
 
@@ -375,6 +376,29 @@ func _add_paddock() -> void:
 	_add_building(Vector3(144, 0, -111), Vector3(22, 4.0, 10), Color(0.62, 0.65, 0.64))
 	_add_building(Vector3(207, 0, -91), Vector3(15, 3.6, 12), Color(0.22, 0.25, 0.28))
 	_add_building(Vector3(166, 0, -80), Vector3(18, 3.2, 9), Color(0.32, 0.35, 0.36))
+
+
+func _add_spectator_grandstand() -> void:
+	# Small raised spectator stand overlooking the outer section of the circuit.
+	var base := Vector3(218.0, 0.0, -18.0)
+	for row in range(5):
+		var z := base.z + float(row) * 1.65
+		var y := 0.48 + float(row) * 0.48
+		_box(self, Vector3(base.x, y, z), Vector3(22.0, 0.32, 1.25), Color(0.20, 0.23, 0.26))
+		for seat in range(11):
+			var x := base.x - 9.8 + float(seat) * 1.96
+			var seat_color := Color(0.72, 0.045, 0.035) if seat % 3 == 0 else Color(0.12, 0.16, 0.20)
+			_box(self, Vector3(x, y + 0.22, z - 0.12), Vector3(1.65, 0.20, 0.62), seat_color)
+	# Canopy, front fascia and steel support columns.
+	_box(self, Vector3(base.x, 3.45, base.z + 3.0), Vector3(24.0, 0.22, 11.5), Color(0.13, 0.16, 0.18))
+	_box(self, Vector3(base.x, 3.08, base.z - 2.4), Vector3(24.0, 0.46, 0.30), Color(0.78, 0.045, 0.035))
+	for x_offset in [-11.0, 0.0, 11.0]:
+		_box(self, Vector3(base.x + x_offset, 1.75, base.z + 3.0), Vector3(0.22, 3.4, 0.22), Color(0.42, 0.46, 0.48))
+	# Rear access stair and simple perimeter rail.
+	_box(self, Vector3(base.x + 12.5, 1.25, base.z + 2.0), Vector3(2.0, 0.18, 7.0), Color(0.32, 0.35, 0.37))
+	for z_offset in [0.0, 5.5]:
+		_box(self, Vector3(base.x, 2.55, base.z + z_offset), Vector3(23.0, 0.08, 0.08), Color(0.55, 0.58, 0.59))
+
 
 func _add_building(pos: Vector3, size: Vector3, color: Color) -> void:
 	var node := MeshInstance3D.new()
