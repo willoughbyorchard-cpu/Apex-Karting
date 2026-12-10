@@ -90,7 +90,7 @@ work on braking points and find your pace.", 14, Color(0.68, 0.72, 0.76)))
 	var specs := HBoxContainer.new(); specs.add_theme_constant_override("separation", 28); col.add_child(specs)
 	specs.add_child(_metric("1,054 m", "CIRCUIT LENGTH")); specs.add_child(_metric("8 m", "TRACK WIDTH")); specs.add_child(_metric("CLOCKWISE", "DIRECTION"))
 	var play := Button.new(); play.text = "  ENTER PRACTICE     →"; play.custom_minimum_size = Vector2(250, 58); play.alignment = HORIZONTAL_ALIGNMENT_LEFT; play.add_theme_font_size_override("font_size", 15); play.add_theme_color_override("font_color", Color.WHITE); play.add_theme_stylebox_override("normal", _style(RED, RED, 0)); play.add_theme_stylebox_override("hover", _style(Color(1.0, 0.25, 0.20), Color(1.0, 0.25, 0.20), 0)); play.pressed.connect(_start_game); col.add_child(play)
-	col.add_child(_label("WASD / ARROWS  •  Q/E CAMERA  •  R RESET", 10, MUTED))
+	col.add_child(_label("WASD / ARROWS  •  GAMEPAD AXES  •  Q/E CAMERA  •  R RESET", 10, MUTED))
 	return col
 
 func _track_card() -> Control:
@@ -133,7 +133,7 @@ func _nav_action(target: String) -> void:
 	var col := VBoxContainer.new(); overlay.add_child(col)
 	var heading := "GARAGE" if target == "garage" else "CIRCUITS" if target == "circuits" else "SETTINGS"
 	col.add_child(_label(heading, 24, TEXT))
-	var desc := "SENIOR ROTAX 125  /  AVAILABLE\nOther kart classes will be added in future updates." if target == "garage" else "WHILTON MILL INTERNATIONAL  /  AVAILABLE\nAdditional circuit layouts will appear here when built." if target == "circuits" else "DRIVE  W / UP  •  BRAKE  S / DOWN\nSTEER  A / D  •  CAMERA  Q / E  •  RESET  R"
+	var desc := "SENIOR ROTAX 125  /  AVAILABLE\nOther kart classes will be added in future updates." if target == "garage" else "WHILTON MILL INTERNATIONAL  /  AVAILABLE\nAdditional circuit layouts will appear here when built." if target == "circuits" else "DRIVE  W / UP  •  BRAKE  S / DOWN\nSTEER  A / D OR GAMEPAD LEFT STICK\nCAMERA  Q / E  •  RESET  R"
 	col.add_child(_label(desc, 13, MUTED))
 	var fill := Control.new(); fill.size_flags_vertical = Control.SIZE_EXPAND_FILL; col.add_child(fill)
 	var close := Button.new(); close.text = "BACK"; close.custom_minimum_size.y = 44; close.pressed.connect(func(): overlay.queue_free()); col.add_child(close)
