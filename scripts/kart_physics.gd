@@ -57,27 +57,36 @@ func _physics_process(delta: float) -> void:
 		var resistance := rolling_drag + aero_drag * forward_speed * forward_speed
 		forward_speed = move_toward(forward_speed, 0.0, resistance * delta)
 
-	_steer_angle = move_toward(_steer_angle, steer_input * max_steer_angle, steering_response * delta)
+	# Steering ratio progressively reduces lock at speed, as on a direct-link kart
+	# where a small steering input produces a large response at high velocity.
+	var speed_ratio := clampf(absf(forward_speed) / 30.0, 0.0, 1.0)
+	var steering_ratio := lerpf(1.0, 0.58, speed_ratio)
+	var target_steer := steer_input * max_steer_angle * steering_ratio
+	_steer_angle = move_toward(_steer_angle, target_steer, steering_response * delta)
 	steering_visual = _steer_angle
 	wheel_spin += (forward_speed / 0.28) * delta
 
-	# Kinematic bicycle approximation, limited by available lateral grip.
-	# This prevents the old model's yaw rate from increasing without limit.
+	# Approximate a friction circle: braking consumes grip that is no longer
+	# available for cornering. This is still a simplified tyre model, not Pacejka.
+	var longitudinal_accel_now := (forward_speed - previous_forward_speed) / maxf(delta, 0.0001)
+	var longitudinal_g_now := absf(longitudinal_accel_now) / gravity
+	var friction_share := clampf(longitudinal_g_now / maxf(max_lateral_g, 0.1), 0.0, 0.98)
+	var available_lateral_g := max_lateral_g * sqrt(1.0 - friction_share * friction_share)
+	var lateral_accel_limit := available_lateral_g * gravity
+
+	# Progressive slip-angle response: lateral tyre force builds with slip and
+	# is capped by the remaining grip envelope instead of snapping velocity away.
+	var slip_angle := atan2(lateral_speed, maxf(absf(forward_speed), 1.0))
+	var lateral_accel := clampf(-slip_angle * lateral_grip * maxf(absf(forward_speed), 1.0), -lateral_accel_limit, lateral_accel_limit)
+	lateral_speed += lateral_accel * delta
+
+	# Bicycle-model yaw is also bounded by the remaining combined grip.
 	var yaw_rate := 0.0
 	if absf(forward_speed) > 0.25:
 		yaw_rate = forward_speed * tan(_steer_angle) / wheelbase
-		var grip_limited_rate := max_lateral_g * gravity / maxf(absf(forward_speed), 0.25)
+		var grip_limited_rate := lateral_accel_limit / maxf(absf(forward_speed), 0.25)
 		yaw_rate = clampf(yaw_rate, -grip_limited_rate, grip_limited_rate)
 		rotate_y(-yaw_rate * delta)
-
-	# Lateral velocity decays through tyre force. The force is capped to the
-	# approximate grip envelope instead of snapping the kart sideways to zero.
-	var lateral_accel_needed := lateral_speed / maxf(delta, 0.0001)
-	var lateral_accel_limit := max_lateral_g * gravity
-	var lateral_accel := clampf(lateral_accel_needed, -lateral_accel_limit, lateral_accel_limit)
-	lateral_speed = move_toward(lateral_speed, 0.0, minf(lateral_grip * delta, absf(lateral_speed)) )
-	if absf(lateral_accel_needed) > lateral_accel_limit:
-		lateral_speed += signf(lateral_accel_needed) * lateral_accel_limit * delta * 0.12
 
 	_vertical_speed -= gravity * delta
 	velocity = global_basis * Vector3(lateral_speed, 0.0, -forward_speed)
