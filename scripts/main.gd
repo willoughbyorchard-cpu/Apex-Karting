@@ -44,7 +44,15 @@ func _create_world() -> void:
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.7
+	env.ambient_light_energy = 0.75
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.0
+	env.ssao_enabled = true
+	env.ssao_radius = 2.0
+	env.ssao_intensity = 1.4
+	env.ssil_enabled = true
+	env.ssil_radius = 3.0
+	env.ssil_intensity = 0.55
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
@@ -59,7 +67,7 @@ func _create_ground() -> void:
 	plane.size = Vector2(320.0, 260.0)
 	ground.mesh = plane
 	ground.position.y = -0.28
-	ground.material_override = _mat(Color(0.16, 0.27, 0.13), 1.0)
+	ground.material_override = _grass_material()
 	add_child(ground)
 	var body := StaticBody3D.new()
 	var collision := CollisionShape3D.new()
@@ -97,7 +105,7 @@ func _create_track() -> void:
 		_add_road_triangle(st, right, next_right, next_left)
 	var road := MeshInstance3D.new()
 	road.mesh = st.commit()
-	var asphalt := _mat(Color(0.075, 0.082, 0.09), 0.96)
+	var asphalt := _asphalt_material()
 	asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
 	road.material_override = asphalt
 	road.position.y = 0.025
@@ -407,6 +415,64 @@ func _update_hud() -> void:
 	for i in range(4):
 		tyre_labels[i].text = names[i] + "     %02.0f°C" % temps[i]
 		tyre_bars[i].value = temps[i]
+
+func _asphalt_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+varying vec3 world_pos;
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+void fragment() {
+	vec2 p = world_pos.xz;
+	float broad = hash21(floor(p * 0.42));
+	float fine = hash21(floor(p * 8.0));
+	float grain = hash21(floor(p * 38.0));
+	float variation = (broad - 0.5) * 0.10 + (fine - 0.5) * 0.075 + (grain - 0.5) * 0.055;
+	vec3 asphalt_a = vec3(0.040, 0.044, 0.049);
+	vec3 asphalt_b = vec3(0.092, 0.096, 0.101);
+	ALBEDO = mix(asphalt_a, asphalt_b, clamp(0.43 + variation, 0.0, 1.0));
+	ROUGHNESS = 0.94;
+	SPECULAR = 0.16;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
+func _grass_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+varying vec3 world_pos;
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+float hash21(vec2 p) {
+	p = fract(p * vec2(127.1, 311.7));
+	p += dot(p, p + 19.19);
+	return fract(p.x * p.y);
+}
+void fragment() {
+	vec2 p = world_pos.xz;
+	float large = hash21(floor(p * 0.22));
+	float blades = hash21(floor(p * 5.5));
+	float flecks = hash21(floor(p * 27.0));
+	float v = (large - 0.5) * 0.22 + (blades - 0.5) * 0.13 + (flecks - 0.5) * 0.08;
+	ALBEDO = vec3(0.105, 0.165, 0.075) + vec3(v * 0.8, v, v * 0.55);
+	ROUGHNESS = 1.0;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
 
 func _mat(color: Color, roughness := 0.78) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
