@@ -739,6 +739,13 @@ func _build_rotax_engine(parent: Node3D, metal: Color, silver: Color, black: Col
 	_cylinder(parent, Vector3(0.76, 0.31, 0.70), Vector3(0.30, 0.30, 0.045), silver, true)
 	_rod(parent, Vector3(0.76, 0.20, 0.55), Vector3(0.76, 0.20, 0.93), 0.018, black)
 	_rod(parent, Vector3(0.76, 0.20, 0.93), Vector3(0.76, 0.20, 0.55), 0.018, black)
+	# Rear-only hydraulic brake hardware: ventilated steel disc, carrier and caliper.
+	_cylinder(parent, Vector3(0.79, 0.31, 0.70), Vector3(0.37, 0.37, 0.035), silver, true)
+	_cylinder(parent, Vector3(0.80, 0.31, 0.70), Vector3(0.18, 0.18, 0.045), metal, true)
+	_box(parent, Vector3(0.82, 0.48, 0.70), Vector3(0.12, 0.18, 0.17), Color(0.66, 0.67, 0.65))
+	for hole in range(10):
+		var hole_angle := TAU * float(hole) / 10.0
+		_sphere(parent, Vector3(0.812, 0.31 + cos(hole_angle) * 0.145, 0.70 + sin(hole_angle) * 0.145), Vector3(0.012, 0.018, 0.018), black)
 	# Engine mount plates.
 	_box(parent, Vector3(0.45, 0.20, 0.60), Vector3(0.48, 0.07, 0.48), metal)
 
@@ -791,6 +798,20 @@ func _build_driver_model() -> void:
 		_rod(d, Vector3(side * 0.17, 0.39, 0.27), Vector3(side * 0.17, 0.28, -0.38), 0.105, suit)
 		_sphere(d, Vector3(side * 0.17, 0.23, -0.48), Vector3(0.19, 0.13, 0.32), suit_dark)
 		_box(d, Vector3(side * 0.17, 0.46, 0.22), Vector3(0.18, 0.045, 0.12), white)
+	# Suit tailoring: raised shoulder seams, forearm panels, knee protection and boot details.
+	for side in [-1.0, 1.0]:
+		_rod(d, Vector3(side * 0.34, 0.91, 0.22), Vector3(side * 0.40, 0.76, -0.02), 0.018, white)
+		_box(d, Vector3(side * 0.405, 0.71, -0.02), Vector3(0.035, 0.13, 0.14), suit_dark)
+		_sphere(d, Vector3(side * 0.17, 0.43, 0.19), Vector3(0.20, 0.15, 0.10), suit_dark)
+		_rod(d, Vector3(side * 0.17, 0.29, -0.56), Vector3(side * 0.17, 0.25, -0.68), 0.035, white)
+		# Glove cuff and individual knuckle pads.
+		_rod(d, Vector3(side * 0.18, 0.78, -0.43), Vector3(side * 0.18, 0.78, -0.51), 0.075, white)
+		for knuckle in range(3):
+			_sphere(d, Vector3(side * (0.13 + float(knuckle) * 0.05), 0.82, -0.57), Vector3(0.035, 0.025, 0.035), suit_dark)
+	# Central chest zip, collar and waist seam.
+	_rod(d, Vector3(0.0, 0.94, 0.145), Vector3(0.0, 0.70, 0.145), 0.012, silver)
+	_rod(d, Vector3(-0.30, 0.57, 0.20), Vector3(0.30, 0.57, 0.20), 0.014, white)
+	_torus(d, Vector3(0.0, 0.94, 0.27), 0.16, 0.018, suit_dark)
 	# Helmet with lower rim, shell, chin guard, visor, vents and crown graphics.
 	_sphere(d, Vector3(0.0, 1.16, 0.20), Vector3(0.39, 0.43, 0.38), white)
 	_sphere(d, Vector3(0.0, 1.08, 0.01), Vector3(0.32, 0.20, 0.27), suit)
@@ -801,6 +822,14 @@ func _build_driver_model() -> void:
 	_box(d, Vector3(0.0, 1.16, -0.065), Vector3(0.22, 0.035, 0.025), white)
 	for side in [-1.0, 1.0]:
 		_sphere(d, Vector3(side * 0.19, 1.16, 0.18), Vector3(0.06, 0.13, 0.10), suit_dark)
+		# Brow vents, visor hinge and rear shell vents.
+		_box(d, Vector3(side * 0.12, 1.39, 0.17), Vector3(0.055, 0.018, 0.075), suit_dark)
+		_cylinder(d, Vector3(side * 0.31, 1.17, 0.13), Vector3(0.055, 0.055, 0.035), silver)
+		_box(d, Vector3(side * 0.12, 1.20, 0.48), Vector3(0.07, 0.025, 0.035), suit_dark)
+	# Visor highlight strip and lower chin ventilation slots.
+	_rod(d, Vector3(-0.27, 1.22, -0.085), Vector3(0.27, 1.22, -0.085), 0.009, Color(0.35, 0.48, 0.55))
+	for vent in range(3):
+		_box(d, Vector3(-0.06 + float(vent) * 0.06, 1.07, -0.10), Vector3(0.025, 0.012, 0.018), black)
 	# Separate safety harness over the suit.
 	_rod(d, Vector3(-0.19, 0.91, 0.12), Vector3(0.0, 0.53, 0.18), 0.035, white)
 	_rod(d, Vector3(0.19, 0.91, 0.12), Vector3(0.0, 0.53, 0.18), 0.035, white)
