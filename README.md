@@ -1,19 +1,26 @@
 # APEX KARTING
 
-A Godot 4.4 kart-racing simulator prototype, now with a dedicated front-end, a Senior Rotax practice session and an early Whilton Mill International training-layout reconstruction.
+A Godot 4.4 kart-racing simulator prototype with a dedicated sim-racing-style home screen, a Senior Rotax practice session and a map-derived Whilton Mill International circuit.
 
 ## Current build
-- Professional-style title screen with practice launch, circuit selection, kart garage and settings pages.
-- Senior Rotax 125 is the currently available kart; future kart classes are displayed as planned slots.
-- Whilton Mill International is the currently available circuit; other layouts are planned slots.
-- Practice scene includes a chase camera, lap timing, tyre temperature display and early Rotax-inspired handling model.
-- Procedural kart/driver model with a refined steering wheel and helmet assembly.
+- Full-screen launcher with practice session, circuit map preview, garage and settings pages.
+- Senior Rotax 125 practice kart, separate driver and kart visuals, animated steering wheel, full-face helmet and rounded nose cone.
+- Whilton Mill International centreline traced from a published full-circuit vector map and scaled to the 2026 Motorsport UK licensed length.
+- 8 m road width, start/finish line and grid, circuit edges, subtle rubber line and corner kerbs.
+- Single-speed Rotax-style powertrain, centrifugal clutch behaviour, rear-only braking, load transfer, front/rear tyre slip and rear lock-up behaviour.
 
-## Track reference and limitations
-The Whilton Mill International route is being reconstructed from the 2026 Motorsport UK track licence plan. The licence identifies the International configuration as clockwise, 1,054 m and 8 m reference width. The in-game centreline is manually approximated to that length; it is not survey-grade or laser-scanned data. Do not use it for real-world safety, navigation or competition purposes.
+## Circuit accuracy
+The current route is a map-derived centreline, not a laser scan or survey-grade recreation. The 2026 Motorsport UK licence confirms the International configuration is clockwise, 1,054 m and 8 m reference width. Elevation, kerbs, barriers and runoff still need detailed survey-based refinement.
+
+## Physics accuracy
+The engine's published peak targets are 22 kW / 30 hp at 11,500 rpm and 21 Nm at 9,000 rpm. The torque curve between those points and the chassis/tyre parameters are approximations. Proper calibration requires telemetry from the real kart. See `docs/PHYSICS_MODEL.md`.
 
 ## Running
-Open `project.godot` in Godot 4.4 or later and press Run. The project opens at the menu; select Start Practice to enter the driving scene.
+Open `project.godot` in Godot 4.4 or later and press Run. The project opens at the home screen; choose Enter Practice.
 
 ## Steam status
-This repository is not yet a Steam release. A Steam release will require final gameplay/content, platform export testing, store assets, a Steamworks partner account, Steam Direct onboarding and a release build. Steamworks API integration is optional for a basic Steam release but recommended for achievements, leaderboards, cloud saves and other platform features.
+This is not yet a Steam release. It still needs final art, audio, race/session features, controller and platform testing, optimisation, store assets and release QA. Steamworks features can be added when the core game is ready.
+
+
+## Map attribution
+Circuit centreline derived from OpenStreetMap contributors (ODbL), using the Whilton Mill full-circuit vector map published by Kart Directory and checked against aerial imagery.
