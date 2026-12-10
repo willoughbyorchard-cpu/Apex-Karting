@@ -197,9 +197,13 @@ func _add_subtle_rubber_line() -> void:
 		var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
 		var side := Vector3(-tangent.z, 0.0, tangent.x)
 		var centre := p + Vector3.UP * 0.048
-		inner.append(centre - side * 0.18)
-		outer.append(centre + side * 0.18)
-	_add_ribbon(inner, outer, Color(0.115, 0.118, 0.12))
+		# Narrow, slightly wandering rubber deposits instead of a continuous black ribbon.
+		var phase := float(i) * 0.31
+		var width := 0.10 + 0.035 * (0.5 + 0.5 * sin(phase * 0.73))
+		var drift := sin(phase * 0.19) * 0.11
+		inner.append(centre + side * (drift - width))
+		outer.append(centre + side * (drift + width))
+	_add_ribbon(inner, outer, Color(0.185, 0.184, 0.176))
 
 func _add_road_triangle(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
 	st.set_normal(Vector3.UP)
@@ -629,9 +633,9 @@ func _build_kart_model() -> void:
 		_rod(model, Vector3(side * 0.18, 0.20, -0.34), Vector3(side * 0.60, 0.19, -0.50), 0.018, metal)
 
 	# Front bumper loop and rear bumper hoop.
-	_rod(model, Vector3(-0.62, 0.20, -1.08), Vector3(-0.48, 0.25, -1.24), 0.045, silver)
-	_rod(model, Vector3(-0.48, 0.25, -1.24), Vector3(0.48, 0.25, -1.24), 0.045, silver)
-	_rod(model, Vector3(0.48, 0.25, -1.24), Vector3(0.62, 0.20, -1.08), 0.045, silver)
+	_rod(model, Vector3(-0.62, 0.20, -1.22), Vector3(-0.49, 0.25, -1.49), 0.042, silver)
+	_rod(model, Vector3(-0.49, 0.25, -1.49), Vector3(0.49, 0.25, -1.49), 0.042, silver)
+	_rod(model, Vector3(0.49, 0.25, -1.49), Vector3(0.62, 0.20, -1.22), 0.042, silver)
 	_rod(model, Vector3(-0.78, 0.25, 0.94), Vector3(-0.78, 0.43, 1.04), 0.045, silver)
 	_rod(model, Vector3(-0.78, 0.43, 1.04), Vector3(0.78, 0.43, 1.04), 0.045, silver)
 	_rod(model, Vector3(0.78, 0.43, 1.04), Vector3(0.78, 0.25, 0.94), 0.045, silver)
@@ -804,6 +808,20 @@ func _add_nose_cone(parent: Node3D) -> void:
 			var d := (ring + 1) * sides + next_side
 			st.add_index(a); st.add_index(c); st.add_index(b)
 			st.add_index(b); st.add_index(c); st.add_index(d)
+	# Close the circular nose tip and the rear transition so no hollow rim is visible.
+	var front_center: int = st.get_vertex_count()
+	st.set_color(Color(0.78, 0.025, 0.025))
+	st.add_vertex(Vector3(0.0, 0.245, -1.48))
+	for side in range(sides):
+		var next_side := (side + 1) % sides
+		st.add_index(front_center); st.add_index(next_side); st.add_index(side)
+	var rear_center: int = st.get_vertex_count()
+	st.set_color(Color(0.78, 0.025, 0.025))
+	st.add_vertex(Vector3(0.0, 0.245, -0.42))
+	var rear_base := (rings - 1) * sides
+	for side in range(sides):
+		var next_side := (side + 1) % sides
+		st.add_index(rear_center); st.add_index(rear_base + side); st.add_index(rear_base + next_side)
 	st.generate_normals()
 	var nose := MeshInstance3D.new()
 	nose.mesh = st.commit()
@@ -917,34 +935,97 @@ func _build_driver_model() -> void:
 	_rod(d, Vector3(0.0, 0.94, 0.145), Vector3(0.0, 0.70, 0.145), 0.012, silver)
 	_rod(d, Vector3(-0.30, 0.57, 0.20), Vector3(0.30, 0.57, 0.20), 0.014, white)
 	_torus(d, Vector3(0.0, 0.94, 0.27), 0.16, 0.018, suit_dark)
-	# Full-face helmet shell encloses the complete head, including the rear skull and jaw.
-	# The visor aperture is cut visually by a dark inset shield, not a floating face plate.
-	_sphere(d, Vector3(0.0, 1.205, 0.205), Vector3(0.425, 0.47, 0.425), white)
-	_sphere(d, Vector3(0.0, 1.105, -0.015), Vector3(0.355, 0.255, 0.335), white)
-	_sphere(d, Vector3(0.0, 1.025, -0.045), Vector3(0.285, 0.145, 0.245), white)
-	# Face opening and broad wraparound visor on the forward (-Z) side.
-	_sphere(d, Vector3(0.0, 1.235, -0.115), Vector3(0.354, 0.172, 0.075), visor)
-	_rod(d, Vector3(-0.315, 1.315, -0.105), Vector3(0.315, 1.315, -0.105), 0.012, Color(0.52, 0.65, 0.70))
-	# Distinct lower chin bar and rubber seal close the opening beneath the visor.
-	_sphere(d, Vector3(0.0, 1.045, -0.16), Vector3(0.255, 0.095, 0.105), white)
-	_box(d, Vector3(0.0, 1.025, -0.252), Vector3(0.22, 0.035, 0.025), black)
-	for vent in range(4):
-		_box(d, Vector3(-0.075 + float(vent) * 0.05, 1.035, -0.27), Vector3(0.018, 0.012, 0.012), silver)
-	# Crown ridge, intake vents, visor hinges and side pods.
-	_rod(d, Vector3(0.0, 1.64, 0.19), Vector3(0.0, 1.53, -0.005), 0.026, suit)
-	_rod(d, Vector3(0.0, 1.53, -0.005), Vector3(0.0, 1.43, -0.12), 0.022, suit)
-	for side in [-1.0, 1.0]:
-		_sphere(d, Vector3(side * 0.39, 1.20, 0.18), Vector3(0.055, 0.14, 0.12), suit_dark)
-		_cylinder(d, Vector3(side * 0.375, 1.22, 0.105), Vector3(0.075, 0.075, 0.04), silver)
-		_sphere(d, Vector3(side * 0.38, 1.22, 0.08), Vector3(0.04, 0.04, 0.02), black)
-		_box(d, Vector3(side * 0.14, 1.43, 0.15), Vector3(0.065, 0.025, 0.09), suit_dark)
-		_box(d, Vector3(side * 0.12, 1.32, 0.47), Vector3(0.07, 0.025, 0.045), suit_dark)
-		_rod(d, Vector3(side * 0.31, 1.24, -0.08), Vector3(side * 0.30, 1.13, -0.11), 0.018, silver)
+	# A single continuous full-face helmet shell, with separate visor and chin assembly.
+	_build_full_face_helmet(d, white, visor, black, silver, suit_dark)
+
 	_rod(d, Vector3(-0.30, 1.075, 0.02), Vector3(0.30, 1.075, 0.02), 0.014, suit_dark)
 	# Separate safety harness over the suit.
 	_rod(d, Vector3(-0.19, 0.91, 0.12), Vector3(0.0, 0.53, 0.18), 0.035, white)
 	_rod(d, Vector3(0.19, 0.91, 0.12), Vector3(0.0, 0.53, 0.18), 0.035, white)
 	_box(d, Vector3(0.0, 0.70, 0.10), Vector3(0.10, 0.09, 0.035), silver)
+
+
+func _build_full_face_helmet(parent: Node3D, shell_color: Color, visor_color: Color, black: Color, silver: Color, accent: Color) -> void:
+	# Parametric shell: horizontal sections create a rounded crown and tapered jaw.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sections := 28
+	var around := 48
+	for i in range(sections + 1):
+		var t := float(i) / float(sections)
+		var y := lerpf(0.99, 1.665, t)
+		var profile := sqrt(maxf(0.001, 1.0 - pow((t - 0.52) / 0.56, 2.0)))
+		var jaw_taper := lerpf(0.79, 1.0, smoothstep(0.0, 0.48, t))
+		var rx := 0.365 * profile * jaw_taper
+		var rz := 0.355 * profile
+		var centre_z := 0.19 + 0.035 * (1.0 - t)
+		for j in range(around + 1):
+			var a := TAU * float(j) / float(around)
+			var x := cos(a) * rx
+			var z := centre_z + sin(a) * rz
+			st.add_vertex(Vector3(x, y, z))
+	for i in range(sections):
+		for j in range(around):
+			var a := i * (around + 1) + j
+			var b := a + around + 1
+			st.add_index(a); st.add_index(a + 1); st.add_index(b)
+			st.add_index(a + 1); st.add_index(b + 1); st.add_index(b)
+	st.generate_normals()
+	var shell := MeshInstance3D.new()
+	shell.mesh = st.commit()
+	var shell_mat := _mat(shell_color, 0.24)
+	shell_mat.metallic = 0.12
+	shell_mat.clearcoat_enabled = true
+	shell_mat.clearcoat = 0.72
+	shell_mat.clearcoat_roughness = 0.16
+	shell.material_override = shell_mat
+	parent.add_child(shell)
+	# Lower chin guard overlaps the shell opening to fully enclose the driver's jaw.
+	_sphere(parent, Vector3(0.0, 1.075, -0.075), Vector3(0.285, 0.135, 0.245), shell_color)
+	_sphere(parent, Vector3(0.0, 1.015, -0.185), Vector3(0.245, 0.075, 0.12), accent)
+	# Dark rubber visor aperture and curved, slightly mirrored shield.
+	var visor_st := SurfaceTool.new()
+	visor_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nx := 28
+	var ny := 10
+	for iy in range(ny + 1):
+		var v := float(iy) / float(ny)
+		var y := lerpf(1.205, 1.405, v)
+		for ix in range(nx + 1):
+			var u := float(ix) / float(nx) * 2.0 - 1.0
+			var x := u * 0.315 * sqrt(maxf(0.0, 1.0 - pow((v - 0.5) * 0.22, 2.0)))
+			var z := -0.105 - 0.118 * (1.0 - u * u) + 0.012 * absf(v - 0.5)
+			visor_st.add_vertex(Vector3(x, y, z))
+	for iy in range(ny):
+		for ix in range(nx):
+			var a := iy * (nx + 1) + ix
+			var b := a + nx + 1
+			visor_st.add_index(a); visor_st.add_index(b); visor_st.add_index(a + 1)
+			visor_st.add_index(a + 1); visor_st.add_index(b); visor_st.add_index(b + 1)
+	visor_st.generate_normals()
+	var visor_mesh := MeshInstance3D.new()
+	visor_mesh.mesh = visor_st.commit()
+	var visor_mat := _mat(visor_color, 0.12)
+	visor_mat.metallic = 0.52
+	visor_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	visor_mat.albedo_color.a = 0.90
+	visor_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	visor_mesh.material_override = visor_mat
+	parent.add_child(visor_mesh)
+	# Visor perimeter seal, top brow, side hinges and locking hardware.
+	_rod(parent, Vector3(-0.30, 1.414, -0.115), Vector3(0.30, 1.414, -0.115), 0.014, black)
+	for side in [-1.0, 1.0]:
+		_sphere(parent, Vector3(side * 0.337, 1.285, 0.035), Vector3(0.045, 0.055, 0.045), accent)
+		_cylinder(parent, Vector3(side * 0.365, 1.285, 0.025), Vector3(0.055, 0.055, 0.025), silver)
+		_sphere(parent, Vector3(side * 0.381, 1.285, 0.025), Vector3(0.018, 0.018, 0.012), black)
+		# Lower side jaw vent and shell intake.
+		_box(parent, Vector3(side * 0.245, 1.105, -0.185), Vector3(0.045, 0.035, 0.018), black)
+	# Crown centre stripe and rear extraction vents.
+	_rod(parent, Vector3(0.0, 1.655, 0.20), Vector3(0.0, 1.56, -0.015), 0.025, accent)
+	for vent in range(3):
+		_box(parent, Vector3(-0.075 + float(vent) * 0.075, 1.585, 0.48), Vector3(0.032, 0.012, 0.065), black)
+	# Rear spoiler lip, kept low and integrated with the shell profile.
+	_box(parent, Vector3(0.0, 1.48, 0.515), Vector3(0.42, 0.045, 0.09), accent)
 
 func _rod(parent: Node3D, a: Vector3, b: Vector3, radius: float, color: Color) -> void:
 	var direction := b - a
@@ -1021,26 +1102,26 @@ func _update_kart_visuals() -> void:
 func _create_camera() -> void:
 	camera = Camera3D.new()
 	camera.current = true
-	camera.fov = 74.0
+	camera.fov = 62.0
 	camera.near = 0.08
 	camera.far = 1200.0
 	add_child(camera)
-	camera.global_position = kart.global_position + Vector3(0, 4.2, 8.5)
+	camera.global_position = kart.global_position + Vector3(0, 2.7, 5.8)
 
 func _update_camera(delta: float) -> void:
 	var forward: Vector3 = -kart.global_basis.z
 	var speed_factor := clampf(kart.speed_mps / 32.0, 0.0, 1.0)
 	var orbit := Basis(Vector3.UP, camera_yaw_offset)
 	var camera_forward := orbit * forward
-	var follow_distance := lerpf(6.2, 7.8, speed_factor)
-	var follow_height := lerpf(2.55, 3.15, speed_factor) + camera_height_offset
+	var follow_distance := lerpf(4.8, 6.4, speed_factor)
+	var follow_height := lerpf(1.95, 2.55, speed_factor) + camera_height_offset
 	var predicted_position: Vector3 = kart.global_position + kart.velocity * 0.10
 	var target: Vector3 = predicted_position - camera_forward * follow_distance + Vector3.UP * follow_height
 	# High-response damped follow prevents the kart outrunning the camera at speed.
-	camera.global_position = camera.global_position.lerp(target, 1.0 - exp(-14.0 * delta))
+	camera.global_position = camera.global_position.lerp(target, 1.0 - exp(-18.0 * delta))
 	var look_ahead: Vector3 = predicted_position + forward * (1.8 + speed_factor * 2.2) + Vector3.UP * 0.42
 	camera.look_at(look_ahead)
-	var target_fov := 72.0 + speed_factor * 7.0
+	var target_fov := 61.0 + speed_factor * 5.0
 	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-4.0 * delta))
 	var camera_roll: float = -kart.steer_input * speed_factor * 0.012
 	camera.rotation.z = lerpf(camera.rotation.z, camera_roll, 1.0 - exp(-5.0 * delta))
