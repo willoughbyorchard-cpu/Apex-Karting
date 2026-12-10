@@ -2,7 +2,7 @@ extends Node3D
 
 const KartScript = preload("res://scripts/kart_physics.gd")
 
-var kart: ApexKartPhysics
+var kart: Variant
 var kart_visual: Node3D
 var driver_visual: Node3D
 var camera: Camera3D
@@ -209,7 +209,7 @@ func _add_start_finish_markings() -> void:
 	for row in range(6):
 		var row_centre := centre + tangent * (5.0 + float(row) * 4.8)
 		for side in [-1.0, 1.0]:
-			var box_centre := row_centre + across * side * 1.75
+			var box_centre: Vector3 = row_centre + across * float(side) * 1.75
 			var half_width := 0.72
 			var half_length := 1.05
 			_add_surface_quad(box_centre + tangent * half_length, tangent, half_width * 2.0, 0.055, Color(0.91, 0.91, 0.86))
@@ -393,10 +393,10 @@ func _add_kerbs() -> void:
 		var next_tangent := (track_points[(i + 2) % track_points.size()] - p).normalized()
 		var next_side := Vector3(-next_tangent.z, 0.0, next_tangent.x)
 		for sign_side in [-1.0, 1.0]:
-			var inner_a := p + side * sign_side * (TRACK_WIDTH * 0.5 + 0.08) + Vector3.UP * 0.035
-			var outer_a := p + side * sign_side * (TRACK_WIDTH * 0.5 + 0.92) + Vector3.UP * 0.075
-			var inner_b := next_p + next_side * sign_side * (TRACK_WIDTH * 0.5 + 0.08) + Vector3.UP * 0.035
-			var outer_b := next_p + next_side * sign_side * (TRACK_WIDTH * 0.5 + 0.92) + Vector3.UP * 0.075
+			var inner_a: Vector3 = p + side * float(sign_side) * (TRACK_WIDTH * 0.5 + 0.08) + Vector3.UP * 0.035
+			var outer_a: Vector3 = p + side * float(sign_side) * (TRACK_WIDTH * 0.5 + 0.92) + Vector3.UP * 0.075
+			var inner_b: Vector3 = next_p + next_side * float(sign_side) * (TRACK_WIDTH * 0.5 + 0.08) + Vector3.UP * 0.035
+			var outer_b: Vector3 = next_p + next_side * float(sign_side) * (TRACK_WIDTH * 0.5 + 0.92) + Vector3.UP * 0.075
 			var stripe_color := Color(0.86, 0.055, 0.045) if int(i / 3) % 2 == 0 else Color(0.94, 0.93, 0.87)
 			st.set_color(stripe_color)
 			st.set_normal(Vector3.UP)
@@ -510,12 +510,12 @@ func _distance_to_track(pos: Vector3) -> float:
 	return best
 
 func _starting_transform() -> Transform3D:
-	var forward := (track_points[1] - track_points[0]).normalized()
+	var forward: Vector3 = (track_points[1] - track_points[0]).normalized()
 	var yaw := atan2(-forward.x, -forward.z)
 	return Transform3D(Basis(Vector3.UP, yaw), track_points[0] + Vector3.UP * 0.02)
 
 func _create_kart() -> void:
-	kart = KartScript.new() as ApexKartPhysics
+	kart = KartScript.new()
 	kart.name = "SeniorRotaxKart"
 	var shape_node := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -555,8 +555,8 @@ func _build_kart_model() -> void:
 
 	# Each wheel is its own pivot so tyre rotation and front steering are visible.
 	for side in [-1.0, 1.0]:
-		var front_x := side * 0.69
-		var rear_x := side * 0.76
+		var front_x: float = float(side) * 0.69
+		var rear_x: float = float(side) * 0.76
 		var front_wheel := Node3D.new()
 		front_wheel.name = "FrontWheel_%s" % ("L" if side < 0.0 else "R")
 		front_wheel.position = Vector3(front_x, 0.28, -0.66)
@@ -962,17 +962,17 @@ func _create_camera() -> void:
 	camera.global_position = kart.global_position + Vector3(0, 4.2, 8.5)
 
 func _update_camera(delta: float) -> void:
-	var forward := -kart.global_basis.z
+	var forward: Vector3 = -kart.global_basis.z
 	var speed_factor := clampf(kart.speed_mps / 34.0, 0.0, 1.0)
 	var follow_distance := lerpf(7.2, 8.4, speed_factor)
 	var follow_height := lerpf(3.0, 3.45, speed_factor)
-	var target := kart.global_position - forward * follow_distance + Vector3.UP * follow_height
+	var target: Vector3 = kart.global_position - forward * follow_distance + Vector3.UP * follow_height
 	camera.global_position = camera.global_position.lerp(target, 1.0 - exp(-3.8 * delta))
-	var look_ahead := kart.global_position + forward * (0.9 + speed_factor * 1.5) + Vector3.UP * 0.48
+	var look_ahead: Vector3 = kart.global_position + forward * (0.9 + speed_factor * 1.5) + Vector3.UP * 0.48
 	camera.look_at(look_ahead)
 	var target_fov := 74.0 + speed_factor * 8.0
 	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-2.2 * delta))
-	var camera_roll := -kart.steer_input * speed_factor * 0.018
+	var camera_roll: float = -kart.steer_input * speed_factor * 0.018
 	camera.rotation.z = lerpf(camera.rotation.z, camera_roll, 1.0 - exp(-2.8 * delta))
 
 func _create_hud() -> void:
