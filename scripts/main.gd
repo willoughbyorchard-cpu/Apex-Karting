@@ -75,7 +75,7 @@ func _create_world() -> void:
 func _create_ground() -> void:
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(320.0, 260.0)
+	plane.size = Vector2(600.0, 500.0)
 	ground.mesh = plane
 	ground.position.y = -0.28
 	ground.material_override = _grass_material()
@@ -83,7 +83,7 @@ func _create_ground() -> void:
 	var body := StaticBody3D.new()
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(320.0, 0.5, 260.0)
+	shape.size = Vector3(600.0, 0.5, 500.0)
 	collision.shape = shape
 	collision.position.y = -0.28
 	body.add_child(collision)
@@ -91,12 +91,19 @@ func _create_ground() -> void:
 
 func _create_track() -> void:
 	# A fictional, Whilton-inspired club circuit. Not surveyed track data.
+	# Expanded technical club circuit: long start/finish straight, fast outer
+	# sweep, linked direction changes, a tight hairpin and a second flowing loop.
+	# Geometry is a fictional layout, not a surveyed Whilton Mill recreation.
 	var anchors: Array[Vector3] = [
-		Vector3(-36, 0, 22), Vector3(-17, 0, 22), Vector3(0, 0, 21),
-		Vector3(14, 0, 17), Vector3(24, 0, 7), Vector3(25, 0, -5),
-		Vector3(18, 0, -15), Vector3(5, 0, -17), Vector3(-7, 0, -12),
-		Vector3(-11, 0, -4), Vector3(-20, 0, -2), Vector3(-28, 0, -9),
-		Vector3(-35, 0, -3), Vector3(-38, 0, 9)
+		Vector3(150, 0, 100), Vector3(95, 0, 100), Vector3(35, 0, 100),
+		Vector3(-30, 0, 100), Vector3(-95, 0, 98), Vector3(-145, 0, 88),
+		Vector3(-180, 0, 62), Vector3(-192, 0, 25), Vector3(-184, 0, -12),
+		Vector3(-160, 0, -42), Vector3(-126, 0, -54), Vector3(-100, 0, -42),
+		Vector3(-88, 0, -18), Vector3(-68, 0, 2), Vector3(-40, 0, 13),
+		Vector3(-12, 0, 8), Vector3(8, 0, -8), Vector3(30, 0, -28),
+		Vector3(58, 0, -48), Vector3(91, 0, -62), Vector3(124, 0, -56),
+		Vector3(150, 0, -34), Vector3(155, 0, -7), Vector3(136, 0, 16),
+		Vector3(110, 0, 35), Vector3(105, 0, 58), Vector3(125, 0, 78)
 	]
 	track_points = _catmull_rom_loop(anchors, 8)
 	var st := SurfaceTool.new()
@@ -341,9 +348,11 @@ func _add_start_line() -> void:
 	add_child(line)
 
 func _add_paddock() -> void:
-	_add_building(Vector3(-25, 0, 34), Vector3(18, 4.0, 7), Color(0.24, 0.27, 0.30))
-	_add_building(Vector3(2, 0, 35), Vector3(13, 3.3, 6), Color(0.66, 0.68, 0.66))
-	_add_building(Vector3(30, 0, 25), Vector3(9, 3.0, 8), Color(0.22, 0.25, 0.28))
+	# Clustered race-control, workshop and paddock buildings beyond the circuit.
+	_add_building(Vector3(178, 0, -112), Vector3(30, 5.2, 12), Color(0.20, 0.23, 0.26))
+	_add_building(Vector3(144, 0, -111), Vector3(22, 4.0, 10), Color(0.62, 0.65, 0.64))
+	_add_building(Vector3(207, 0, -91), Vector3(15, 3.6, 12), Color(0.22, 0.25, 0.28))
+	_add_building(Vector3(166, 0, -80), Vector3(18, 3.2, 9), Color(0.32, 0.35, 0.36))
 
 func _add_building(pos: Vector3, size: Vector3, color: Color) -> void:
 	var node := MeshInstance3D.new()
@@ -358,7 +367,7 @@ func _add_trees() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4127
 	for i in range(100):
-		var pos := Vector3(rng.randf_range(-72, 65), 0, rng.randf_range(-55, 60))
+		var pos := Vector3(rng.randf_range(-245, 245), 0, rng.randf_range(-190, 190))
 		if _distance_to_track(pos) < 13.0:
 			continue
 		var trunk := MeshInstance3D.new()
@@ -942,7 +951,7 @@ func _add_safety_barriers() -> void:
 			var mesh := BoxMesh.new()
 			mesh.size = Vector3(0.42, 0.72, 9.8)
 			barrier.mesh = mesh
-			barrier.position = p + side * (TRACK_WIDTH * 0.5 + 2.15) + Vector3.UP * 0.36
+			barrier.position = p + side * (TRACK_WIDTH * 0.5 + 9.8) + Vector3.UP * 0.36
 			barrier.rotation.y = atan2(tangent.x, tangent.z)
 			barrier.material_override = _mat(Color(0.72, 0.74, 0.75), 0.62)
 			add_child(barrier)
@@ -962,7 +971,7 @@ func _add_perimeter_fence() -> void:
 			var p := track_points[i]
 			var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
 			var side := Vector3(-tangent.z, 0.0, tangent.x) * side_sign
-			var post_pos := p + side * 11.0
+			var post_pos := p + side * 19.0
 			_box(self, post_pos + Vector3.UP * 1.15, Vector3(0.12, 2.3, 0.12), Color(0.30, 0.34, 0.36))
 			for rail_y in [0.85, 1.75]:
 				_box(self, post_pos + Vector3.UP * rail_y, Vector3(0.07, 0.07, 8.8), Color(0.52, 0.56, 0.57))
@@ -984,7 +993,7 @@ func _add_marshal_posts() -> void:
 		var p := track_points[i]
 		var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
 		var side := Vector3(-tangent.z, 0.0, tangent.x)
-		var post_pos := p + side * 9.2
+		var post_pos := p + side * 14.0
 		_box(self, post_pos + Vector3.UP * 0.38, Vector3(1.0, 0.76, 0.85), Color(0.88, 0.72, 0.12))
 		_box(self, post_pos + Vector3.UP * 1.08, Vector3(0.82, 0.52, 0.08), Color(0.10, 0.13, 0.15))
 		_box(self, post_pos + Vector3.UP * 1.10 + Vector3(0.0, 0.0, -0.052), Vector3(0.18, 0.34, 0.025), Color(0.95, 0.82, 0.10))
@@ -994,27 +1003,27 @@ func _add_pit_lane_and_garage_detail() -> void:
 	# A compact fictional pit lane beside the start/finish straight.
 	var lane := MeshInstance3D.new()
 	var lane_mesh := BoxMesh.new()
-	lane_mesh.size = Vector3(22.0, 0.045, 4.0)
+	lane_mesh.size = Vector3(118.0, 0.045, 4.0)
 	lane.mesh = lane_mesh
-	lane.position = Vector3(-25.0, 0.012, 28.7)
+	lane.position = Vector3(28.0, 0.012, 126.0)
 	lane.material_override = _mat(Color(0.055, 0.060, 0.065), 0.96)
 	add_child(lane)
-	_box(self, Vector3(-25.0, 0.045, 26.78), Vector3(22.0, 0.025, 0.09), Color(0.92, 0.92, 0.86))
-	_box(self, Vector3(-25.0, 0.045, 30.62), Vector3(22.0, 0.025, 0.09), Color(0.92, 0.92, 0.86))
+	_box(self, Vector3(28.0, 0.045, 124.08), Vector3(118.0, 0.025, 0.09), Color(0.92, 0.92, 0.86))
+	_box(self, Vector3(28.0, 0.045, 127.92), Vector3(118.0, 0.025, 0.09), Color(0.92, 0.92, 0.86))
 	# Individual pit boxes and a broken centre line.
 	for i in range(5):
-		var x := -33.0 + float(i) * 3.8
-		_box(self, Vector3(x, 0.052, 28.8), Vector3(2.8, 0.018, 2.15), Color(0.78, 0.79, 0.76))
-		_box(self, Vector3(x, 0.066, 28.8), Vector3(0.045, 0.018, 2.0), Color(0.10, 0.12, 0.14))
+		var x := -18.0 + float(i) * 18.0
+		_box(self, Vector3(x, 0.052, 126.0), Vector3(12.0, 0.018, 2.15), Color(0.78, 0.79, 0.76))
+		_box(self, Vector3(x, 0.066, 126.0), Vector3(0.045, 0.018, 2.0), Color(0.10, 0.12, 0.14))
 	# Three garage doors, glazed office strip, roof fascia and sign band.
-	for x in [-31.0, -25.0, -19.0]:
-		_box(self, Vector3(x, 1.22, 30.43), Vector3(3.35, 2.25, 0.075), Color(0.12, 0.15, 0.17))
+	for x in [145.0, 166.0, 187.0]:
+		_box(self, Vector3(x, 1.52, -105.5), Vector3(3.35, 2.25, 0.075), Color(0.12, 0.15, 0.17))
 		for slat in range(7):
-			_box(self, Vector3(x, 0.30 + float(slat) * 0.29, 30.385), Vector3(3.15, 0.035, 0.025), Color(0.48, 0.52, 0.54))
-		_box(self, Vector3(x, 3.05, 30.40), Vector3(3.35, 0.52, 0.08), Color(0.16, 0.20, 0.23))
-	_box(self, Vector3(-25.0, 3.68, 30.42), Vector3(17.5, 0.28, 0.18), Color(0.82, 0.08, 0.045))
-	_box(self, Vector3(-25.0, 3.90, 30.42), Vector3(17.8, 0.10, 0.22), Color(0.10, 0.12, 0.14))
+			_box(self, Vector3(x, 0.60 + float(slat) * 0.29, -105.55), Vector3(3.15, 0.035, 0.025), Color(0.48, 0.52, 0.54))
+		_box(self, Vector3(x, 3.35, -105.5), Vector3(3.35, 0.52, 0.08), Color(0.16, 0.20, 0.23))
+	_box(self, Vector3(166.0, 4.00, -105.5), Vector3(17.5, 0.28, 0.18), Color(0.82, 0.08, 0.045))
+	_box(self, Vector3(166.0, 4.22, -105.5), Vector3(17.8, 0.10, 0.22), Color(0.10, 0.12, 0.14))
 	# Office windows on the pale secondary building.
 	for x in [-2.0, 2.0, 6.0]:
-		_box(self, Vector3(x, 2.15, 31.94), Vector3(2.2, 1.0, 0.045), Color(0.10, 0.20, 0.27))
-		_box(self, Vector3(x, 2.15, 31.90), Vector3(0.045, 1.05, 0.04), Color(0.72, 0.75, 0.74))
+		_box(self, Vector3(x + 150.0, 2.15, -106.0), Vector3(2.2, 1.0, 0.045), Color(0.10, 0.20, 0.27))
+		_box(self, Vector3(x + 150.0, 2.15, -106.04), Vector3(0.045, 1.05, 0.04), Color(0.72, 0.75, 0.74))
