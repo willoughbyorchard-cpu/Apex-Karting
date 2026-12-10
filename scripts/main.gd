@@ -141,7 +141,7 @@ func _create_track() -> void:
 	var road := MeshInstance3D.new()
 	road.mesh = st.commit()
 	var asphalt := _asphalt_material()
-	asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# The asphalt ShaderMaterial sets render_mode cull_disabled in its shader code.
 	road.material_override = asphalt
 	road.position.y = 0.025
 	add_child(road)
