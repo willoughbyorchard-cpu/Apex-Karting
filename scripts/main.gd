@@ -579,7 +579,7 @@ func _build_kart_model() -> void:
 			_sphere(front_wheel, Vector3(side * 0.135, cos(bolt_angle) * 0.085, sin(bolt_angle) * 0.085), Vector3(0.018, 0.018, 0.018), silver)
 			_sphere(rear_wheel, Vector3(side * 0.18, cos(bolt_angle) * 0.10, sin(bolt_angle) * 0.10), Vector3(0.02, 0.02, 0.02), silver)
 
-	# Front stub axles, steering arms and tie rods.
+		# Front stub axles, steering arms and tie rods.
 		_rod(model, Vector3(side * 0.40, 0.20, -0.58), Vector3(side * 0.69, 0.24, -0.66), 0.035, silver)
 		_rod(model, Vector3(side * 0.18, 0.20, -0.34), Vector3(side * 0.60, 0.19, -0.50), 0.018, metal)
 
