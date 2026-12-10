@@ -330,20 +330,8 @@ func _build_kart_model() -> void:
 	_rod(model, Vector3(-0.78, 0.43, 1.04), Vector3(0.78, 0.43, 1.04), 0.045, silver)
 	_rod(model, Vector3(0.78, 0.43, 1.04), Vector3(0.78, 0.25, 0.94), 0.045, silver)
 
-	# Red nose cone and front fairing with layered white/yellow graphic panels.
-	_sphere(model, Vector3(0.0, 0.22, -1.00), Vector3(0.94, 0.30, 0.88), red)
-	_sphere(model, Vector3(0.0, 0.365, -1.10), Vector3(0.74, 0.035, 0.62), white)
-	_sphere(model, Vector3(0.0, 0.392, -1.15), Vector3(0.58, 0.025, 0.49), red)
-	_sphere(model, Vector3(0.0, 0.414, -1.24), Vector3(0.34, 0.018, 0.28), yellow)
-	_box(model, Vector3(0.0, 0.19, -1.43), Vector3(0.82, 0.13, 0.10), white)
-	# Layered angular nose graphics, matching the white chevrons and red centre of the reference.
-	_box(model, Vector3(-0.40, 0.405, -1.12), Vector3(0.045, 0.018, 0.43), white)
-	_box(model, Vector3(0.40, 0.405, -1.12), Vector3(0.045, 0.018, 0.43), white)
-	_box(model, Vector3(-0.27, 0.426, -1.28), Vector3(0.035, 0.018, 0.28), yellow)
-	_box(model, Vector3(0.27, 0.426, -1.28), Vector3(0.035, 0.018, 0.28), yellow)
-	# Small lower lip and black underside shadow line.
-	_box(model, Vector3(0.0, 0.105, -1.38), Vector3(0.90, 0.055, 0.16), deep_red)
-	_box(model, Vector3(0.0, 0.075, -1.30), Vector3(0.92, 0.025, 0.20), black)
+	# Smooth rounded nose cone with circular/elliptical cross-section.
+	_add_nose_cone(model)
 
 	# Side pods: red lower shell, white upper insert and yellow rear panel.
 	for side in [-1.0, 1.0]:
@@ -390,6 +378,55 @@ func _build_kart_model() -> void:
 
 	_build_rotax_engine(model, metal, silver, black)
 	_build_radiator(model, metal, silver, black)
+
+func _add_nose_cone(parent: Node3D) -> void:
+	# Smooth 40-sided moulded nose shell; rounded tip and broad rear shoulder.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := 24
+	var sides := 40
+	for ring in range(rings):
+		var t := float(ring) / float(rings - 1)
+		var z := lerpf(-1.57, -0.43, t)
+		var envelope := pow(maxf(0.001, sin(PI * (0.08 + t * 0.84))), 0.62)
+		var rx := 0.47 * envelope
+		var ry := 0.245 * envelope
+		var center_y := 0.245 + 0.025 * sin(t * PI)
+		for side in range(sides):
+			var angle := TAU * float(side) / float(sides)
+			var x := cos(angle) * rx
+			var y := center_y + sin(angle) * ry
+			var color := Color(0.78, 0.025, 0.025)
+			if t > 0.20 and t < 0.27:
+				color = Color(0.91, 0.91, 0.85)
+			elif t > 0.29 and t < 0.34:
+				color = Color(0.98, 0.76, 0.035)
+			elif t > 0.36 and t < 0.40:
+				color = Color(0.91, 0.91, 0.85)
+			st.set_color(color)
+			st.add_vertex(Vector3(x, y, z))
+	for ring in range(rings - 1):
+		for side in range(sides):
+			var next_side := (side + 1) % sides
+			var a := ring * sides + side
+			var b := ring * sides + next_side
+			var d := (ring + 1) * sides + side
+			var e := (ring + 1) * sides + next_side
+			st.add_index(a)
+			st.add_index(d)
+			st.add_index(b)
+			st.add_index(b)
+			st.add_index(d)
+			st.add_index(e)
+	var nose := MeshInstance3D.new()
+	nose.mesh = st.commit()
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 0.34
+	material.metallic = 0.04
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	nose.material_override = material
+	parent.add_child(nose)
 
 func _build_rotax_engine(parent: Node3D, metal: Color, silver: Color, black: Color) -> void:
 	# Detailed visual approximation of a Rotax MAX 125 liquid-cooled engine.
