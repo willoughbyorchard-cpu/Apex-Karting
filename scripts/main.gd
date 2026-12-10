@@ -310,13 +310,18 @@ func _build_kart_model() -> void:
 	for side in [-1.0, 1.0]:
 		var front_x := side * 0.69
 		var rear_x := side * 0.76
-		_cylinder(model, Vector3(front_x, 0.28, -0.66), Vector3(0.47, 0.47, 0.23), black, true)
-		_cylinder(model, Vector3(rear_x, 0.31, 0.70), Vector3(0.56, 0.56, 0.31), black, true)
-		# Sidewall bead and alloy hubs.
-		_cylinder(model, Vector3(front_x + side * 0.119, 0.28, -0.66), Vector3(0.27, 0.27, 0.018), Color(0.12, 0.13, 0.14), true)
-		_cylinder(model, Vector3(rear_x + side * 0.16, 0.31, 0.70), Vector3(0.32, 0.32, 0.02), Color(0.12, 0.13, 0.14), true)
-		_cylinder(model, Vector3(front_x + side * 0.132, 0.28, -0.66), Vector3(0.12, 0.12, 0.022), silver, true)
-		_cylinder(model, Vector3(rear_x + side * 0.175, 0.31, 0.70), Vector3(0.14, 0.14, 0.024), silver, true)
+		# Sculpted pneumatic tyres with rounded shoulders and sidewall profiles.
+		_add_tire(model, Vector3(front_x, 0.28, -0.66), 0.205, 0.115, black)
+		_add_tire(model, Vector3(rear_x, 0.31, 0.70), 0.245, 0.155, black)
+		# Recessed wheel centres, bead seats, machined hubs and fasteners.
+		_cylinder(model, Vector3(front_x + side * 0.112, 0.28, -0.66), Vector3(0.255, 0.255, 0.025), Color(0.105, 0.115, 0.12), true)
+		_cylinder(model, Vector3(rear_x + side * 0.151, 0.31, 0.70), Vector3(0.30, 0.30, 0.028), Color(0.105, 0.115, 0.12), true)
+		_cylinder(model, Vector3(front_x + side * 0.13, 0.28, -0.66), Vector3(0.105, 0.105, 0.035), silver, true)
+		_cylinder(model, Vector3(rear_x + side * 0.174, 0.31, 0.70), Vector3(0.125, 0.125, 0.038), silver, true)
+		for bolt in range(5):
+			var bolt_angle := TAU * float(bolt) / 5.0
+			_sphere(model, Vector3(front_x + side * 0.135, 0.28 + cos(bolt_angle) * 0.085, -0.66 + sin(bolt_angle) * 0.085), Vector3(0.018, 0.018, 0.018), silver)
+			_sphere(model, Vector3(rear_x + side * 0.18, 0.31 + cos(bolt_angle) * 0.10, 0.70 + sin(bolt_angle) * 0.10), Vector3(0.02, 0.02, 0.02), silver)
 
 	# Front stub axles, steering arms and tie rods.
 		_rod(model, Vector3(side * 0.40, 0.20, -0.58), Vector3(side * 0.69, 0.24, -0.66), 0.035, silver)
@@ -333,19 +338,15 @@ func _build_kart_model() -> void:
 	# Smooth rounded nose cone with circular/elliptical cross-section.
 	_add_nose_cone(model)
 
-	# Side pods: red lower shell, white upper insert and yellow rear panel.
+	# Individually sculpted left and right side pods, with rolled edges and swept ends.
 	for side in [-1.0, 1.0]:
-		_sphere(model, Vector3(side * 0.69, 0.28, 0.10), Vector3(0.34, 0.25, 0.83), red)
-		_sphere(model, Vector3(side * 0.70, 0.405, 0.03), Vector3(0.285, 0.035, 0.57), white)
-		_sphere(model, Vector3(side * 0.70, 0.423, 0.38), Vector3(0.29, 0.026, 0.25), yellow)
-		_sphere(model, Vector3(side * 0.70, 0.433, -0.25), Vector3(0.28, 0.025, 0.18), red)
-		# Side pod black lower rub strip and red/white accent stripe.
-		_box(model, Vector3(side * 0.72, 0.17, 0.08), Vector3(0.055, 0.07, 0.70), black)
-		_box(model, Vector3(side * 0.70, 0.445, 0.02), Vector3(0.018, 0.018, 0.42), red)
-		# Long white side-pod beltline and angular red lower graphic.
-		_box(model, Vector3(side * 0.982, 0.34, 0.02), Vector3(0.018, 0.075, 0.78), white)
-		_box(model, Vector3(side * 0.990, 0.285, -0.18), Vector3(0.018, 0.035, 0.34), deep_red)
-		_box(model, Vector3(side * 0.990, 0.285, 0.27), Vector3(0.018, 0.035, 0.30), yellow)
+		_add_sidepod_shell(model, side, red)
+		# Curved inset livery bands follow the pod's outer face rather than floating boxes.
+		_add_sidepod_stripe(model, side, 0.355, 0.78, white, 0.026)
+		_add_sidepod_stripe(model, side, 0.285, 0.52, yellow, 0.022)
+		_add_sidepod_stripe(model, side, 0.225, 0.34, deep_red, 0.018)
+		# Dark replaceable rub rail and two visible chassis mounting stays.
+		_rod(model, Vector3(side * 0.79, 0.17, -0.22), Vector3(side * 0.79, 0.17, 0.43), 0.035, black)
 		# Side-pod front/rear mounting stays.
 		_rod(model, Vector3(side * 0.48, 0.16, -0.40), Vector3(side * 0.65, 0.22, -0.36), 0.025, silver)
 		_rod(model, Vector3(side * 0.48, 0.16, 0.55), Vector3(side * 0.65, 0.22, 0.48), 0.025, silver)
@@ -378,6 +379,82 @@ func _build_kart_model() -> void:
 
 	_build_rotax_engine(model, metal, silver, black)
 	_build_radiator(model, metal, silver, black)
+
+func _add_tire(parent: Node3D, center: Vector3, major_radius: float, half_width: float, color: Color) -> void:
+	# Smooth toroidal tyre mesh: rounded shoulders, curved sidewalls and a broad tread.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var around := 48
+	var profile := 16
+	for i in range(around + 1):
+		var a := TAU * float(i) / float(around)
+		for j in range(profile + 1):
+			var b := TAU * float(j) / float(profile)
+			var x := sin(b) * half_width
+			var radius := major_radius + cos(b) * minf(half_width * 0.72, major_radius * 0.48)
+			var y := cos(a) * radius
+			var z := sin(a) * radius
+			st.add_vertex(center + Vector3(x, y, z))
+	for i in range(around):
+		for j in range(profile):
+			var a := i * (profile + 1) + j
+			var b := a + profile + 1
+			st.add_index(a)
+			st.add_index(b)
+			st.add_index(a + 1)
+			st.add_index(a + 1)
+			st.add_index(b)
+			st.add_index(b + 1)
+	st.generate_normals()
+	var tyre := MeshInstance3D.new()
+	tyre.mesh = st.commit()
+	tyre.material_override = _mat(color, 0.96)
+	parent.add_child(tyre)
+
+func _add_sidepod_shell(parent: Node3D, side: float, color: Color) -> void:
+	# Lofted moulded sidepod: narrow at the nose, full at the wheel arch, tapered at rear.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sections := 28
+	var around := 32
+	for i in range(sections + 1):
+		var t := float(i) / float(sections)
+		var z := lerpf(-0.43, 0.57, t)
+		var envelope := pow(maxf(0.015, sin(PI * (0.08 + t * 0.84))), 0.42)
+		var width := (0.245 + 0.045 * sin(t * PI)) * envelope
+		var height := (0.19 + 0.025 * sin(t * PI)) * envelope
+		var center_x := side * (0.62 + 0.035 * sin(t * PI))
+		var center_y := 0.285 + 0.025 * sin(t * PI)
+		for j in range(around + 1):
+			var a := TAU * float(j) / float(around)
+			var x := center_x + side * width * cos(a)
+			var y := center_y + height * sin(a)
+			st.add_vertex(Vector3(x, y, z))
+	for i in range(sections):
+		for j in range(around):
+			var a := i * (around + 1) + j
+			var b := a + around + 1
+			st.add_index(a)
+			st.add_index(a + 1)
+			st.add_index(b)
+			st.add_index(a + 1)
+			st.add_index(b + 1)
+			st.add_index(b)
+	st.generate_normals()
+	var pod := MeshInstance3D.new()
+	pod.mesh = st.commit()
+	var material := _mat(color, 0.31)
+	material.metallic = 0.025
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	pod.material_override = material
+	parent.add_child(pod)
+
+func _add_sidepod_stripe(parent: Node3D, side: float, y: float, length: float, color: Color, radius: float) -> void:
+	# Thin raised livery line running along the visible outer side of the moulding.
+	var z0 := -0.38
+	var z1 := z0 + length
+	var x := side * 0.855
+	_rod(parent, Vector3(x, y, z0), Vector3(x, y, z1), radius, color)
 
 func _add_nose_cone(parent: Node3D) -> void:
 	# Smooth 40-sided moulded nose shell; rounded tip and broad rear shoulder.
