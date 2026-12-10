@@ -124,7 +124,7 @@ func _create_track() -> void:
 		var b := a + 1
 		var c := ((i + 1) % track_points.size()) * 2
 		var d := c + 1
-		road_indices.append_array(PackedInt32Array([a, b, c, b, d, c]))
+		road_indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
 	var road_mesh := ArrayMesh.new()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
