@@ -193,11 +193,27 @@ func _rotax_torque_at(rpm: float) -> float:
 	return 0.0
 
 func _read_controls() -> void:
-	throttle_input = 1.0 if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) else 0.0
-	brake_input = 1.0 if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) else 0.0
-	var left := Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)
-	var right := Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)
-	steer_input = float(right) - float(left)
+	var keyboard_throttle: float = 1.0 if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) else 0.0
+	var keyboard_brake: float = 1.0 if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) else 0.0
+	var left: bool = Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)
+	var right: bool = Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)
+	var keyboard_steer: float = float(right) - float(left)
+	var pad_steer: float = 0.0
+	var pad_throttle: float = 0.0
+	var pad_brake: float = 0.0
+	var pads: Array[int] = Input.get_connected_joypads()
+	if not pads.is_empty():
+		var device: int = pads[0]
+		pad_steer = Input.get_joy_axis(device, JOY_AXIS_LEFT_X)
+		pad_throttle = clampf((Input.get_joy_axis(device, JOY_AXIS_TRIGGER_RIGHT) + 1.0) * 0.5, 0.0, 1.0)
+		pad_brake = clampf((Input.get_joy_axis(device, JOY_AXIS_TRIGGER_LEFT) + 1.0) * 0.5, 0.0, 1.0)
+	if absf(pad_steer) < 0.12:
+		pad_steer = 0.0
+	else:
+		pad_steer = signf(pad_steer) * inverse_lerp(0.12, 1.0, absf(pad_steer))
+	throttle_input = maxf(keyboard_throttle, pad_throttle)
+	brake_input = maxf(keyboard_brake, pad_brake)
+	steer_input = keyboard_steer if keyboard_steer != 0.0 else pad_steer
 
 func _update_tyre_temperatures(dt: float, speed: float, front_slip: float, rear_slip: float, cornering_g: float, lockup: float) -> void:
 	var front_work := absf(front_slip) * speed * 0.20 + maxf(cornering_g - 0.25, 0.0) * 0.30
