@@ -1299,12 +1299,13 @@ void fragment() {
 	float fine = value_noise(p * 5.5);
 	float grain = hash21(floor(p * 34.0));
 	float fleck = hash21(floor(p * 92.0));
-	float variation = (broad - 0.5) * 0.13 + (fine - 0.5) * 0.065 + (grain - 0.5) * 0.035 + (fleck - 0.5) * 0.018;
-	vec3 asphalt_a = vec3(0.036, 0.040, 0.045);
-	vec3 asphalt_b = vec3(0.105, 0.108, 0.112);
-	ALBEDO = mix(asphalt_a, asphalt_b, clamp(0.47 + variation, 0.0, 1.0));
-	ROUGHNESS = 0.91;
-	SPECULAR = 0.19;
+	float variation = (broad - 0.5) * 0.105 + (fine - 0.5) * 0.052 + (grain - 0.5) * 0.026 + (fleck - 0.5) * 0.012;
+	float aggregate = value_noise(p * 18.0);
+	vec3 asphalt_a = vec3(0.043, 0.047, 0.052);
+	vec3 asphalt_b = vec3(0.092, 0.096, 0.101);
+	ALBEDO = mix(asphalt_a, asphalt_b, clamp(0.44 + variation, 0.0, 1.0));
+	ROUGHNESS = clamp(0.91 + (aggregate - 0.5) * 0.075 + (grain - 0.5) * 0.025, 0.84, 0.98);
+	SPECULAR = 0.16;
 }
 """
 	var material := ShaderMaterial.new()
@@ -1324,14 +1325,27 @@ float hash21(vec2 p) {
 	p += dot(p, p + 19.19);
 	return fract(p.x * p.y);
 }
+float smooth_noise(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = hash21(cell);
+	float b = hash21(cell + vec2(1.0, 0.0));
+	float c = hash21(cell + vec2(0.0, 1.0));
+	float d = hash21(cell + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
 void fragment() {
 	vec2 p = world_pos.xz;
-	float large = hash21(floor(p * 0.22));
-	float blades = hash21(floor(p * 5.5));
-	float flecks = hash21(floor(p * 27.0));
-	float v = (large - 0.5) * 0.22 + (blades - 0.5) * 0.13 + (flecks - 0.5) * 0.08;
-	ALBEDO = vec3(0.105, 0.165, 0.075) + vec3(v * 0.8, v, v * 0.55);
-	ROUGHNESS = 1.0;
+	float field = smooth_noise(p * 0.16);
+	float patch = smooth_noise(p * 0.72);
+	float blades = smooth_noise(p * vec2(3.5, 13.0));
+	float fine = hash21(floor(p * 31.0));
+	float streak = smoothstep(0.60, 0.92, sin(p.x * 17.0 + patch * 8.0) * 0.5 + 0.5);
+	float v = (field - 0.5) * 0.15 + (patch - 0.5) * 0.105 + (blades - 0.5) * 0.055 + (fine - 0.5) * 0.022 + streak * 0.018;
+	vec3 base = mix(vec3(0.070, 0.118, 0.052), vec3(0.135, 0.185, 0.082), clamp(0.48 + v, 0.0, 1.0));
+	ALBEDO = base;
+	ROUGHNESS = 0.96;
 }
 """
 	var material := ShaderMaterial.new()
