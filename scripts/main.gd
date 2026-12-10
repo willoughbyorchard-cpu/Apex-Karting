@@ -418,6 +418,7 @@ func _add_nose_cone(parent: Node3D) -> void:
 			st.add_index(b)
 			st.add_index(d)
 			st.add_index(e)
+	st.generate_normals()
 	var nose := MeshInstance3D.new()
 	nose.mesh = st.commit()
 	var material := StandardMaterial3D.new()
