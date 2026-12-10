@@ -24,10 +24,14 @@ var best_lap := 0.0
 var lap_count := 0
 var last_track_index := 0
 var lap_has_started := false
+var _previous_kart_position: Vector3 = Vector3.ZERO
+var _start_line_armed := false
 var lap_label: Label
 var best_lap_label: Label
 var camera_yaw_offset := 0.0
 var camera_height_offset := 0.0
+var _visual_roll := 0.0
+var _visual_pitch := 0.0
 const TRACK_WIDTH := 8.0
 
 func _ready() -> void:
@@ -35,6 +39,7 @@ func _ready() -> void:
 	_create_ground()
 	_create_track()
 	_create_kart()
+	_previous_kart_position = kart.global_position
 	_create_camera()
 	_create_hud()
 
@@ -48,9 +53,11 @@ func _process(delta: float) -> void:
 	_update_hud()
 	if Input.is_key_pressed(KEY_R):
 		kart.reset_vehicle(_starting_transform())
+		_previous_kart_position = kart.global_position
 		lap_elapsed = 0.0
 		last_track_index = 0
 		lap_has_started = false
+		_start_line_armed = false
 	if Input.is_key_pressed(KEY_1):
 		kart_visual.visible = true
 		driver_visual.visible = false
@@ -63,26 +70,32 @@ func _process(delta: float) -> void:
 
 func _update_lap_timing(delta: float) -> void:
 	lap_elapsed += delta
-	if track_points.is_empty():
+	if track_points.size() < 3 or kart == null:
 		return
-	var nearest_index := 0
-	var nearest_distance := INF
+	var nearest_index: int = 0
+	var nearest_distance: float = INF
 	for i in range(track_points.size()):
-		var distance := Vector2(kart.global_position.x - track_points[i].x, kart.global_position.z - track_points[i].z).length_squared()
+		var distance: float = Vector2(kart.global_position.x - track_points[i].x, kart.global_position.z - track_points[i].z).length_squared()
 		if distance < nearest_distance:
 			nearest_distance = distance
 			nearest_index = i
-	var count := track_points.size()
-	if last_track_index > int(count * 0.82) and nearest_index < int(count * 0.18) and lap_has_started and nearest_distance < 100.0:
+	if nearest_index > int(track_points.size() * 0.10) and nearest_index < int(track_points.size() * 0.90):
+		_start_line_armed = true
+		lap_has_started = true
+	var start_point: Vector3 = track_points[0]
+	var start_tangent: Vector3 = (track_points[1] - track_points[track_points.size() - 1]).normalized()
+	var previous_offset: Vector3 = _previous_kart_position - start_point
+	var current_offset: Vector3 = kart.global_position - start_point
+	var previous_side: float = Vector2(previous_offset.x, previous_offset.z).dot(Vector2(start_tangent.x, start_tangent.z))
+	var current_side: float = Vector2(current_offset.x, current_offset.z).dot(Vector2(start_tangent.x, start_tangent.z))
+	var lateral_offset: float = absf(Vector2(current_offset.x, current_offset.z).dot(Vector2(-start_tangent.z, start_tangent.x)))
+	if _start_line_armed and previous_side < 0.0 and current_side >= 0.0 and lateral_offset <= TRACK_WIDTH * 0.5 + 1.0:
 		last_lap = lap_elapsed
 		lap_count += 1
 		if best_lap <= 0.0 or last_lap < best_lap:
 			best_lap = last_lap
 		lap_elapsed = 0.0
-		lap_has_started = true
-	elif nearest_index > int(count * 0.18):
-		lap_has_started = true
-	last_track_index = nearest_index
+	_previous_kart_position = kart.global_position
 
 
 func _create_world() -> void:
@@ -489,10 +502,10 @@ func _add_start_line() -> void:
 
 func _add_paddock() -> void:
 	# Clustered race-control, workshop and paddock buildings beyond the circuit.
-	_add_building(Vector3(82, 0, 119), Vector3(30, 5.2, 12), Color(0.20, 0.23, 0.26))
-	_add_building(Vector3(48, 0, 119), Vector3(22, 4.0, 10), Color(0.62, 0.65, 0.64))
-	_add_building(Vector3(108, 0, 137), Vector3(15, 3.6, 12), Color(0.22, 0.25, 0.28))
-	_add_building(Vector3(75, 0, 139), Vector3(18, 3.2, 9), Color(0.32, 0.35, 0.36))
+	_add_building(Vector3(82, 0, 155), Vector3(30, 5.2, 12), Color(0.20, 0.23, 0.26))
+	_add_building(Vector3(48, 0, 155), Vector3(22, 4.0, 10), Color(0.62, 0.65, 0.64))
+	_add_building(Vector3(108, 0, 165), Vector3(15, 3.6, 12), Color(0.22, 0.25, 0.28))
+	_add_building(Vector3(75, 0, 178), Vector3(18, 3.2, 9), Color(0.32, 0.35, 0.36))
 
 
 func _add_spectator_grandstand() -> void:
@@ -518,6 +531,11 @@ func _add_spectator_grandstand() -> void:
 
 
 func _add_building(pos: Vector3, size: Vector3, color: Color) -> void:
+	var footprint_radius: float = Vector2(size.x, size.z).length() * 0.5
+	var safe_distance: float = TRACK_WIDTH * 0.5 + footprint_radius + 2.0
+	if _distance_to_track(pos) < safe_distance:
+		push_warning("Skipped paddock building placed too close to the circuit: " + str(pos))
+		return
 	var node := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = size
@@ -870,13 +888,13 @@ func _add_nose_cone(parent: Node3D) -> void:
 			st.add_index(a); st.add_index(c); st.add_index(b)
 			st.add_index(b); st.add_index(c); st.add_index(d)
 	# Close the circular nose tip and the rear transition so no hollow rim is visible.
-	var front_center: int = st.get_vertex_count()
+	var front_center: int = rings * sides
 	st.set_color(Color(0.78, 0.025, 0.025))
 	st.add_vertex(Vector3(0.0, 0.245, -1.48))
 	for side in range(sides):
 		var next_side := (side + 1) % sides
 		st.add_index(front_center); st.add_index(next_side); st.add_index(side)
-	var rear_center: int = st.get_vertex_count()
+	var rear_center: int = front_center + 1
 	st.set_color(Color(0.78, 0.025, 0.025))
 	st.add_vertex(Vector3(0.0, 0.245, -0.42))
 	var rear_base := (rings - 1) * sides
@@ -1152,7 +1170,12 @@ func _torus(parent: Node3D, pos: Vector3, radius: float, thickness: float, color
 	parent.add_child(node)
 
 func _update_kart_visuals() -> void:
-	# Rotate complete wheel assemblies and steer the front kingpins together.
+	var target_roll: float = clampf(-kart.lateral_g * 0.012 - kart.oversteer_amount * 0.018, -0.055, 0.055)
+	var target_pitch: float = clampf(kart.longitudinal_g * 0.010, -0.035, 0.035)
+	_visual_roll = lerpf(_visual_roll, target_roll, 1.0 - exp(-8.0 * get_process_delta_time()))
+	_visual_pitch = lerpf(_visual_pitch, target_pitch, 1.0 - exp(-7.0 * get_process_delta_time()))
+	kart_visual.rotation.z = _visual_roll
+	kart_visual.rotation.x = _visual_pitch
 	if steering_wheel_visual != null:
 		steering_wheel_visual.rotation.z = -kart.steering_visual * 0.72
 	for wheel in wheel_visuals:
