@@ -8,6 +8,7 @@ var driver_visual: Node3D
 var camera: Camera3D
 var wheel_visuals: Array[Node3D] = []
 var front_wheel_visuals: Array[Node3D] = []
+var rear_wheel_visuals: Array[Node3D] = []
 var track_points: Array[Vector3] = []
 var speed_label: Label
 var rpm_label: Label
@@ -16,6 +17,16 @@ var session_label: Label
 var tyre_labels: Array[Label] = []
 var tyre_bars: Array[ProgressBar] = []
 var session_seconds := 0.0
+var lap_elapsed := 0.0
+var last_lap := 0.0
+var best_lap := 0.0
+var lap_count := 0
+var last_track_index := 0
+var lap_has_started := false
+var lap_label: Label
+var best_lap_label: Label
+var camera_yaw_offset := 0.0
+var camera_height_offset := 0.0
 const TRACK_WIDTH := 8.0
 
 func _ready() -> void:
@@ -30,11 +41,15 @@ func _process(delta: float) -> void:
 	if kart == null:
 		return
 	session_seconds += delta
+	_update_lap_timing(delta)
 	_update_camera(delta)
 	_update_kart_visuals()
 	_update_hud()
 	if Input.is_key_pressed(KEY_R):
 		kart.reset_vehicle(_starting_transform())
+		lap_elapsed = 0.0
+		last_track_index = 0
+		lap_has_started = false
 	if Input.is_key_pressed(KEY_1):
 		kart_visual.visible = true
 		driver_visual.visible = false
@@ -44,6 +59,30 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_3):
 		kart_visual.visible = true
 		driver_visual.visible = true
+
+func _update_lap_timing(delta: float) -> void:
+	lap_elapsed += delta
+	if track_points.is_empty():
+		return
+	var nearest_index := 0
+	var nearest_distance := INF
+	for i in range(track_points.size()):
+		var distance := Vector2(kart.global_position.x - track_points[i].x, kart.global_position.z - track_points[i].z).length_squared()
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest_index = i
+	var count := track_points.size()
+	if last_track_index > int(count * 0.82) and nearest_index < int(count * 0.18) and lap_has_started and nearest_distance < 100.0:
+		last_lap = lap_elapsed
+		lap_count += 1
+		if best_lap <= 0.0 or last_lap < best_lap:
+			best_lap = last_lap
+		lap_elapsed = 0.0
+		lap_has_started = true
+	elif nearest_index > int(count * 0.18):
+		lap_has_started = true
+	last_track_index = nearest_index
+
 
 func _create_world() -> void:
 	var world := WorldEnvironment.new()
@@ -112,17 +151,30 @@ func _create_track() -> void:
 	# sweep, linked direction changes, a tight hairpin and a second flowing loop.
 	# Geometry is a fictional layout, not a surveyed Whilton Mill recreation.
 	var anchors: Array[Vector3] = [
-		Vector3(150, 0, 100), Vector3(95, 0, 100), Vector3(35, 0, 100),
-		Vector3(-30, 0, 100), Vector3(-95, 0, 98), Vector3(-145, 0, 88),
-		Vector3(-180, 0, 62), Vector3(-192, 0, 25), Vector3(-184, 0, -12),
-		Vector3(-160, 0, -42), Vector3(-126, 0, -54), Vector3(-100, 0, -42),
-		Vector3(-88, 0, -18), Vector3(-68, 0, 2), Vector3(-40, 0, 13),
-		Vector3(-12, 0, 8), Vector3(8, 0, -8), Vector3(30, 0, -28),
-		Vector3(58, 0, -48), Vector3(91, 0, -62), Vector3(124, 0, -56),
-		Vector3(150, 0, -34), Vector3(155, 0, -7), Vector3(136, 0, 16),
-		Vector3(110, 0, 35), Vector3(105, 0, 58), Vector3(125, 0, 78)
+		# Start/finish is on the long lower straight; lap runs clockwise.
+		Vector3(105, 0, 105), Vector3(55, 0, 105), Vector3(0, 0, 105), Vector3(-55, 0, 105), Vector3(-105, 0, 104),
+		# Oblivion (left) into Crook (right), then the Fine Lady kink.
+		Vector3(-145, 0, 92), Vector3(-162, 0, 68), Vector3(-153, 0, 43), Vector3(-125, 0, 34),
+		Vector3(-95, 0, 42), Vector3(-65, 0, 50),
+		# Climb to Christmas Corner, followed immediately by Inkermans.
+		Vector3(-35, 0, 58), Vector3(-12, 0, 78), Vector3(-20, 0, 99), Vector3(-48, 0, 110),
+		Vector3(-73, 0, 99), Vector3(-82, 0, 78), Vector3(-65, 0, 60),
+		# Fast run downhill to the tight Ashby hairpin.
+		Vector3(-38, 0, 34), Vector3(-8, 0, 7), Vector3(22, 0, -18), Vector3(48, 0, -45),
+		Vector3(55, 0, -76), Vector3(37, 0, -101), Vector3(8, 0, -108), Vector3(-17, 0, -91),
+		# Parker and Chapmans: linked left-handers with a late second apex.
+		Vector3(-23, 0, -62), Vector3(-48, 0, -40), Vector3(-78, 0, -29), Vector3(-108, 0, -36),
+		Vector3(-125, 0, -59), Vector3(-115, 0, -82), Vector3(-89, 0, -91),
+		# The Boot left-right sequence and the final fast Pit Bend.
+		Vector3(-61, 0, -77), Vector3(-44, 0, -53), Vector3(-18, 0, -44), Vector3(8, 0, -54),
+		Vector3(32, 0, -43), Vector3(57, 0, -19), Vector3(82, 0, 9), Vector3(104, 0, 39),
+		Vector3(119, 0, 68), Vector3(116, 0, 91), Vector3(145, 0, 101), Vector3(170, 0, 105)
 	]
 	track_points = _catmull_rom_loop(anchors, 8)
+	# Scale the centreline to the 1,054 m Motorsport UK licensed International reference.
+	# This is a hand-built training approximation, not survey-grade laser data.
+	for point_index in range(track_points.size()):
+		track_points[point_index] *= 0.694
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(track_points.size()):
@@ -207,7 +259,7 @@ func _add_start_finish_markings() -> void:
 		_add_surface_quad(tile_centre, tangent, 0.8, 0.24, tile_colour)
 	# Six staggered rows of grid boxes, two positions per row.
 	for row in range(6):
-		var row_centre := centre + tangent * (5.0 + float(row) * 4.8)
+		var row_centre := centre - tangent * (5.0 + float(row) * 4.8)
 		for side in [-1.0, 1.0]:
 			var box_centre: Vector3 = row_centre + across * float(side) * 1.75
 			var half_width := 0.72
@@ -282,11 +334,11 @@ func _add_rubbered_racing_line() -> void:
 		var turn := atan2(prev_dir.cross(next_dir).y, prev_dir.dot(next_dir))
 		var tangent := (prev_dir + next_dir).normalized()
 		var side: Vector3 = Vector3(-tangent.z, 0.0, tangent.x)
-		var inside_offset := -signf(turn) * minf(absf(turn) * 8.0, 0.72)
+		var inside_offset := -signf(turn) * minf(absf(turn) * 5.0, 0.48)
 		var centre := p + side * inside_offset + Vector3.UP * 0.048
-		inner.append(centre - side * 0.30)
-		outer.append(centre + side * 0.30)
-	_add_ribbon(inner, outer, Color(0.035, 0.037, 0.040))
+		inner.append(centre - side * 0.62)
+		outer.append(centre + side * 0.62)
+	_add_ribbon(inner, outer, Color(0.145, 0.148, 0.145))
 
 
 func _add_track_aprons() -> void:
@@ -441,15 +493,15 @@ func _add_start_line() -> void:
 
 func _add_paddock() -> void:
 	# Clustered race-control, workshop and paddock buildings beyond the circuit.
-	_add_building(Vector3(178, 0, -112), Vector3(30, 5.2, 12), Color(0.20, 0.23, 0.26))
-	_add_building(Vector3(144, 0, -111), Vector3(22, 4.0, 10), Color(0.62, 0.65, 0.64))
-	_add_building(Vector3(207, 0, -91), Vector3(15, 3.6, 12), Color(0.22, 0.25, 0.28))
-	_add_building(Vector3(166, 0, -80), Vector3(18, 3.2, 9), Color(0.32, 0.35, 0.36))
+	_add_building(Vector3(82, 0, 119), Vector3(30, 5.2, 12), Color(0.20, 0.23, 0.26))
+	_add_building(Vector3(48, 0, 119), Vector3(22, 4.0, 10), Color(0.62, 0.65, 0.64))
+	_add_building(Vector3(108, 0, 137), Vector3(15, 3.6, 12), Color(0.22, 0.25, 0.28))
+	_add_building(Vector3(75, 0, 139), Vector3(18, 3.2, 9), Color(0.32, 0.35, 0.36))
 
 
 func _add_spectator_grandstand() -> void:
 	# Small raised spectator stand overlooking the outer section of the circuit.
-	var base := Vector3(218.0, 0.0, -18.0)
+	var base := Vector3(142.0, 0.0, 12.0)
 	for row in range(5):
 		var z := base.z + float(row) * 1.65
 		var y := 0.48 + float(row) * 0.48
@@ -571,6 +623,7 @@ func _build_kart_model() -> void:
 		rear_wheel.position = Vector3(rear_x, 0.31, 0.70)
 		model.add_child(rear_wheel)
 		wheel_visuals.append(rear_wheel)
+		rear_wheel_visuals.append(rear_wheel)
 		_add_tire(rear_wheel, Vector3.ZERO, 0.245, 0.155, black)
 		_cylinder(rear_wheel, Vector3(side * 0.151, 0.0, 0.0), Vector3(0.30, 0.30, 0.028), Color(0.105, 0.115, 0.12), true)
 		_cylinder(rear_wheel, Vector3(side * 0.174, 0.0, 0.0), Vector3(0.125, 0.125, 0.038), silver, true)
@@ -926,11 +979,17 @@ func _cylinder(parent: Node3D, pos: Vector3, size: Vector3, color: Color, wheel 
 	mesh.top_radius = 0.5
 	mesh.bottom_radius = 0.5
 	mesh.height = 1.0
-	node.mesh = mesh
-	node.scale = size
-	node.position = pos
 	if wheel:
+		# size = (diameter, diameter, axial thickness); cylinder axis is X.
+		mesh.top_radius = size.x * 0.5
+		mesh.bottom_radius = size.x * 0.5
+		mesh.height = size.z
+		node.scale = Vector3.ONE
 		node.rotation.z = PI * 0.5
+	else:
+		node.scale = size
+	node.mesh = mesh
+	node.position = pos
 	node.material_override = _mat(color, 0.9)
 	parent.add_child(node)
 
@@ -963,17 +1022,35 @@ func _create_camera() -> void:
 
 func _update_camera(delta: float) -> void:
 	var forward: Vector3 = -kart.global_basis.z
-	var speed_factor := clampf(kart.speed_mps / 34.0, 0.0, 1.0)
-	var follow_distance := lerpf(7.2, 8.4, speed_factor)
-	var follow_height := lerpf(3.0, 3.45, speed_factor)
-	var target: Vector3 = kart.global_position - forward * follow_distance + Vector3.UP * follow_height
-	camera.global_position = camera.global_position.lerp(target, 1.0 - exp(-3.8 * delta))
-	var look_ahead: Vector3 = kart.global_position + forward * (0.9 + speed_factor * 1.5) + Vector3.UP * 0.48
+	var speed_factor := clampf(kart.speed_mps / 32.0, 0.0, 1.0)
+	var orbit := Basis(Vector3.UP, camera_yaw_offset)
+	var camera_forward := orbit * forward
+	var follow_distance := lerpf(6.2, 7.8, speed_factor)
+	var follow_height := lerpf(2.55, 3.15, speed_factor) + camera_height_offset
+	var predicted_position: Vector3 = kart.global_position + kart.velocity * 0.10
+	var target: Vector3 = predicted_position - camera_forward * follow_distance + Vector3.UP * follow_height
+	# High-response damped follow prevents the kart outrunning the camera at speed.
+	camera.global_position = camera.global_position.lerp(target, 1.0 - exp(-14.0 * delta))
+	var look_ahead: Vector3 = predicted_position + forward * (1.8 + speed_factor * 2.2) + Vector3.UP * 0.42
 	camera.look_at(look_ahead)
-	var target_fov := 74.0 + speed_factor * 8.0
-	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-2.2 * delta))
-	var camera_roll: float = -kart.steer_input * speed_factor * 0.018
-	camera.rotation.z = lerpf(camera.rotation.z, camera_roll, 1.0 - exp(-2.8 * delta))
+	var target_fov := 72.0 + speed_factor * 7.0
+	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-4.0 * delta))
+	var camera_roll: float = -kart.steer_input * speed_factor * 0.012
+	camera.rotation.z = lerpf(camera.rotation.z, camera_roll, 1.0 - exp(-5.0 * delta))
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_Q:
+			camera_yaw_offset = clampf(camera_yaw_offset - deg_to_rad(5.0), deg_to_rad(-45.0), deg_to_rad(45.0))
+		elif event.keycode == KEY_E:
+			camera_yaw_offset = clampf(camera_yaw_offset + deg_to_rad(5.0), deg_to_rad(-45.0), deg_to_rad(45.0))
+		elif event.keycode == KEY_PAGEUP:
+			camera_height_offset = clampf(camera_height_offset + 0.25, -1.0, 2.0)
+		elif event.keycode == KEY_PAGEDOWN:
+			camera_height_offset = clampf(camera_height_offset - 0.25, -1.0, 2.0)
+		elif event.keycode == KEY_HOME:
+			camera_yaw_offset = 0.0
+			camera_height_offset = 0.0
 
 func _create_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -992,6 +1069,8 @@ func _create_hud() -> void:
 	rpm_label = _label(left_col, "ENGINE    1,800 rpm", 16)
 	input_label = _label(left_col, "THROTTLE  0%   BRAKE  0%", 13)
 	session_label = _label(left_col, "SESSION   00:00.000", 13)
+	lap_label = _label(left_col, "LAP  0   00:00.000", 14)
+	best_lap_label = _label(left_col, "BEST  --:--.---", 13)
 	var right_panel := PanelContainer.new()
 	right_panel.anchor_left = 1.0
 	right_panel.anchor_right = 1.0
@@ -1013,7 +1092,7 @@ func _create_hud() -> void:
 		right_col.add_child(bar)
 		tyre_bars.append(bar)
 	var controls := Label.new()
-	controls.text = "W / ↑ ACCELERATE     S / ↓ BRAKE\nA / ← LEFT       D / → RIGHT       R RESET\n1 KART ONLY   2 DRIVER ONLY   3 BOTH"
+	controls.text = "W / ↑ THROTTLE     S / ↓ BRAKE\nA / ← LEFT       D / → RIGHT       R RESET\nQ/E CAMERA ANGLE   PGUP/PGDN HEIGHT   HOME RESET CAM\n1 KART ONLY   2 DRIVER ONLY   3 BOTH"
 	controls.position = Vector2(22, -54)
 	controls.anchor_top = 1.0
 	controls.anchor_bottom = 1.0
@@ -1032,6 +1111,9 @@ func _update_hud() -> void:
 	rpm_label.text = "ENGINE    %05.0f rpm" % kart.engine_rpm
 	input_label.text = "THROTTLE  %02.0f%%   BRAKE  %02.0f%%" % [kart.throttle_input * 100.0, kart.brake_input * 100.0]
 	session_label.text = "SESSION   %02d:%02d.%03d" % [int(session_seconds) / 60, int(session_seconds) % 60, int(fmod(session_seconds, 1.0) * 1000.0)]
+	lap_label.text = "LAP %02d   %02d:%02d.%03d" % [lap_count + 1, int(lap_elapsed) / 60, int(lap_elapsed) % 60, int(fmod(lap_elapsed, 1.0) * 1000.0)]
+	if best_lap > 0.0:
+		best_lap_label.text = "BEST  %02d:%02d.%03d" % [int(best_lap) / 60, int(best_lap) % 60, int(fmod(best_lap, 1.0) * 1000.0)]
 	var temps := [kart.tyre_fl_temp, kart.tyre_fr_temp, kart.tyre_rl_temp, kart.tyre_rr_temp]
 	var names := ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"]
 	for i in range(4):
