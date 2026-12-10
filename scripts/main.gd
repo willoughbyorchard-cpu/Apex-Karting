@@ -146,6 +146,7 @@ func _create_track() -> void:
 	road.position.y = 0.025
 	add_child(road)
 	_add_track_edges()
+	_add_start_finish_markings()
 	_add_rubbered_racing_line()
 	_add_track_aprons()
 	_add_gravel_traps()
@@ -191,6 +192,57 @@ func _add_track_edges() -> void:
 			inner.append(p + side * (TRACK_WIDTH * 0.5 - 0.19) + Vector3.UP * 0.052)
 			outer.append(p + side * (TRACK_WIDTH * 0.5 - 0.04) + Vector3.UP * 0.052)
 		_add_ribbon(inner, outer, Color(0.91, 0.91, 0.86))
+
+func _add_start_finish_markings() -> void:
+	if track_points.size() < 3:
+		return
+	var centre := track_points[0] + Vector3.UP * 0.061
+	var tangent := (track_points[1] - track_points[0]).normalized()
+	var across := Vector3(-tangent.z, 0.0, tangent.x)
+	# Ten alternating painted tiles form the start/finish checker stripe.
+	for tile in range(10):
+		var offset := (float(tile) - 4.5) * 0.8
+		var tile_centre := centre + across * offset
+		var tile_colour := Color(0.92, 0.92, 0.88) if tile % 2 == 0 else Color(0.045, 0.05, 0.055)
+		_add_surface_quad(tile_centre, tangent, 0.8, 0.24, tile_colour)
+	# Six staggered rows of grid boxes, two positions per row.
+	for row in range(6):
+		var row_centre := centre + tangent * (5.0 + float(row) * 4.8)
+		for side in [-1.0, 1.0]:
+			var box_centre := row_centre + across * side * 1.75
+			var half_width := 0.72
+			var half_length := 1.05
+			_add_surface_quad(box_centre + tangent * half_length, tangent, half_width * 2.0, 0.055, Color(0.91, 0.91, 0.86))
+			_add_surface_quad(box_centre - tangent * half_length, tangent, half_width * 2.0, 0.055, Color(0.91, 0.91, 0.86))
+			_add_surface_quad(box_centre + across * half_width, tangent, 0.055, half_length * 2.0, Color(0.91, 0.91, 0.86))
+			_add_surface_quad(box_centre - across * half_width, tangent, 0.055, half_length * 2.0, Color(0.91, 0.91, 0.86))
+
+func _add_surface_quad(center: Vector3, tangent: Vector3, width: float, length: float, color: Color) -> void:
+	var across := Vector3(-tangent.z, 0.0, tangent.x)
+	var forward_half := tangent * (length * 0.5)
+	var side_half := across * (width * 0.5)
+	var a := center - forward_half - side_half
+	var b := center - forward_half + side_half
+	var c := center + forward_half + side_half
+	var d := center + forward_half - side_half
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	st.add_vertex(a)
+	st.set_normal(Vector3.UP)
+	st.add_vertex(b)
+	st.set_normal(Vector3.UP)
+	st.add_vertex(c)
+	st.set_normal(Vector3.UP)
+	st.add_vertex(a)
+	st.set_normal(Vector3.UP)
+	st.add_vertex(c)
+	st.set_normal(Vector3.UP)
+	st.add_vertex(d)
+	var marking := MeshInstance3D.new()
+	marking.mesh = st.commit()
+	marking.material_override = _mat(color, 0.88)
+	add_child(marking)
 
 func _add_ribbon(inner: Array[Vector3], outer: Array[Vector3], color: Color) -> void:
 	var st := SurfaceTool.new()
