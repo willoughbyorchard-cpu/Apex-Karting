@@ -6,6 +6,7 @@ var kart: Variant
 var kart_visual: Node3D
 var driver_visual: Node3D
 var camera: Camera3D
+var steering_wheel_visual: Node3D
 var wheel_visuals: Array[Node3D] = []
 var front_wheel_visuals: Array[Node3D] = []
 var rear_wheel_visuals: Array[Node3D] = []
@@ -146,66 +147,59 @@ func _create_ground() -> void:
 	add_child(body)
 
 func _create_track() -> void:
-	# Whilton Mill International training reconstruction, clockwise.
-	# The licensed Motorsport UK plan is the layout reference; coordinates are
-	# manually traced/approximated, not surveyed or laser-scanned.
-	# Eleven corner complexes: six right-hand and five left-hand turns.
-	var anchors: Array[Vector3] = [
-		# Start/finish straight and the fast approach to Turn 1.
-		Vector3(118, 0, 78), Vector3(82, 0, 78), Vector3(42, 0, 78), Vector3(2, 0, 78), Vector3(-35, 0, 78),
-		# T1 left hairpin, then the opening right/left switchback.
-		Vector3(-66, 0, 69), Vector3(-78, 0, 46), Vector3(-66, 0, 27), Vector3(-43, 0, 24),
-		Vector3(-22, 0, 36), Vector3(-5, 0, 55),
-		# Long climbing right hander into the Christmas/Inkermans complex.
-		Vector3(16, 0, 68), Vector3(40, 0, 70), Vector3(58, 0, 56), Vector3(58, 0, 34),
-		Vector3(40, 0, 19), Vector3(18, 0, 23), Vector3(4, 0, 40),
-		# Fast flowing section and tight right-hand hairpin at the far end.
-		Vector3(-5, 0, 8), Vector3(-18, 0, -20), Vector3(-34, 0, -48), Vector3(-45, 0, -77),
-		Vector3(-35, 0, -101), Vector3(-10, 0, -111), Vector3(14, 0, -98), Vector3(20, 0, -73),
-		# Linked left-right bends across the lower section.
-		Vector3(4, 0, -51), Vector3(-18, 0, -37), Vector3(-43, 0, -39), Vector3(-61, 0, -56),
-		Vector3(-62, 0, -79), Vector3(-44, 0, -94), Vector3(-20, 0, -89),
-		# Final right-left sequence and return to the pit straight.
-		Vector3(4, 0, -65), Vector3(29, 0, -47), Vector3(53, 0, -24), Vector3(77, 0, 1),
-		Vector3(98, 0, 28), Vector3(113, 0, 52)
-	]
-	track_points = _catmull_rom_loop(anchors, 8)
-	# The source licence specifies 1,054 m. Scale the approximation to that length.
-	for point_index in range(track_points.size()):
-		track_points[point_index] *= 0.948406
+	# Centreline traced from the published Whilton Mill full-circuit survey map.
+	# The route data is scaled to the 2026 Motorsport UK licensed lap length.
+	var file := FileAccess.open("res://data/whilton_international_centerline.csv", FileAccess.READ)
+	if file == null:
+		push_error("Whilton Mill centreline data is missing.")
+		return
+	file.get_line() # CSV header
+	while not file.eof_reached():
+		var fields := file.get_line().strip_edges().split(",")
+		if fields.size() == 2:
+			track_points.append(Vector3(fields[0].to_float(), 0.0, fields[1].to_float()))
+	file.close()
+	if track_points.size() < 100:
+		push_error("Whilton Mill centreline has insufficient points.")
+		return
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(track_points.size()):
-		var p := track_points[i]
-		var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
+		var p: Vector3 = track_points[i]
+		var tangent: Vector3 = (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
 		var side: Vector3 = Vector3(-tangent.z, 0.0, tangent.x)
-		var left := p + side * TRACK_WIDTH * 0.5
-		var right := p - side * TRACK_WIDTH * 0.5
-		var next_p := track_points[(i + 1) % track_points.size()]
-		var next_tangent := (track_points[(i + 2) % track_points.size()] - p).normalized()
-		var next_side := Vector3(-next_tangent.z, 0.0, next_tangent.x)
-		var next_left := next_p + next_side * TRACK_WIDTH * 0.5
-		var next_right := next_p - next_side * TRACK_WIDTH * 0.5
+		var left: Vector3 = p + side * TRACK_WIDTH * 0.5
+		var right: Vector3 = p - side * TRACK_WIDTH * 0.5
+		var next_p: Vector3 = track_points[(i + 1) % track_points.size()]
+		var next_tangent: Vector3 = (track_points[(i + 2) % track_points.size()] - p).normalized()
+		var next_side: Vector3 = Vector3(-next_tangent.z, 0.0, next_tangent.x)
+		var next_left: Vector3 = next_p + next_side * TRACK_WIDTH * 0.5
+		var next_right: Vector3 = next_p - next_side * TRACK_WIDTH * 0.5
 		_add_road_triangle(st, left, right, next_left)
 		_add_road_triangle(st, right, next_right, next_left)
 	var road := MeshInstance3D.new()
 	road.mesh = st.commit()
-	var asphalt := _asphalt_material()
-	# The asphalt ShaderMaterial sets render_mode cull_disabled in its shader code.
-	road.material_override = asphalt
+	road.material_override = _asphalt_material()
 	road.position.y = 0.025
 	add_child(road)
 	_add_track_edges()
 	_add_start_finish_markings()
-	_add_rubbered_racing_line()
-	_add_track_aprons()
-	_add_gravel_traps()
+	_add_subtle_rubber_line()
 	_add_kerbs()
 	_add_start_line()
-	_add_paddock()
-	_add_spectator_grandstand()
-	_add_trees()
-	_add_circuit_infrastructure()
+
+func _add_subtle_rubber_line() -> void:
+	# A narrow, low-contrast racing line; it must never read as a black painted stripe.
+	var inner: Array[Vector3] = []
+	var outer: Array[Vector3] = []
+	for i in range(track_points.size()):
+		var p := track_points[i]
+		var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
+		var side := Vector3(-tangent.z, 0.0, tangent.x)
+		var centre := p + Vector3.UP * 0.048
+		inner.append(centre - side * 0.18)
+		outer.append(centre + side * 0.18)
+	_add_ribbon(inner, outer, Color(0.115, 0.118, 0.12))
 
 func _add_road_triangle(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
 	st.set_normal(Vector3.UP)
@@ -669,18 +663,21 @@ func _build_kart_model() -> void:
 	_rod(model, Vector3(-0.19, 0.22, -0.58), Vector3(-0.19, 0.25, -0.83), 0.025, silver)
 	_rod(model, Vector3(0.19, 0.22, -0.58), Vector3(0.19, 0.25, -0.83), 0.025, silver)
 
-	# Steering column and three-spoke wheel in front of the driver.
+	# Steering column and independently animated three-spoke kart wheel.
 	_rod(model, Vector3(0.0, 0.55, -0.38), Vector3(0.0, 0.77, -0.72), 0.035, metal)
-	_torus(model, Vector3(0.0, 0.78, -0.74), 0.225, 0.038, black)
-	# Three-spoke kart steering wheel, front face normal points toward the driver.
-	_rod(model, Vector3(0.0, 0.78, -0.74), Vector3(0.0, 0.78, -0.55), 0.027, silver)
-	_rod(model, Vector3(0.0, 0.78, -0.74), Vector3(-0.155, 0.645, -0.55), 0.024, silver)
-	_rod(model, Vector3(0.0, 0.78, -0.74), Vector3(0.155, 0.645, -0.55), 0.024, silver)
-	_cylinder(model, Vector3(0.0, 0.78, -0.765), Vector3(0.115, 0.115, 0.035), black)
-	_sphere(model, Vector3(0.0, 0.78, -0.79), Vector3(0.075, 0.075, 0.025), red)
-	# Soft rubber grip sections at 9 and 3 o'clock.
-	_sphere(model, Vector3(-0.215, 0.78, -0.74), Vector3(0.075, 0.105, 0.085), black)
-	_sphere(model, Vector3(0.215, 0.78, -0.74), Vector3(0.075, 0.105, 0.085), black)
+	steering_wheel_visual = Node3D.new()
+	steering_wheel_visual.name = "SteeringWheel_Pivot"
+	steering_wheel_visual.position = Vector3(0.0, 0.78, -0.74)
+	model.add_child(steering_wheel_visual)
+	_torus(steering_wheel_visual, Vector3.ZERO, 0.225, 0.038, black)
+	_rod(steering_wheel_visual, Vector3.ZERO, Vector3(0.0, 0.0, 0.19), 0.027, silver)
+	_rod(steering_wheel_visual, Vector3.ZERO, Vector3(-0.155, -0.135, 0.19), 0.024, silver)
+	_rod(steering_wheel_visual, Vector3.ZERO, Vector3(0.155, -0.135, 0.19), 0.024, silver)
+	_sphere(steering_wheel_visual, Vector3(0.0, 0.0, 0.015), Vector3(0.115, 0.115, 0.07), black)
+	_sphere(steering_wheel_visual, Vector3(0.0, 0.0, -0.025), Vector3(0.075, 0.075, 0.025), red)
+	# Moulded rubber grips at 9 and 3 o'clock.
+	_sphere(steering_wheel_visual, Vector3(-0.215, 0.0, 0.0), Vector3(0.075, 0.105, 0.085), black)
+	_sphere(steering_wheel_visual, Vector3(0.215, 0.0, 0.0), Vector3(0.075, 0.105, 0.085), black)
 
 	# Nassau panel rises above the steering wheel, red/white/yellow livery.
 	_sphere(model, Vector3(0.0, 0.88, -0.72), Vector3(0.63, 0.10, 0.54), red)
@@ -770,51 +767,50 @@ func _add_sidepod_stripe(parent: Node3D, side: float, y: float, length: float, c
 	_rod(parent, Vector3(x, y, z0), Vector3(x, y, z1), radius, color)
 
 func _add_nose_cone(parent: Node3D) -> void:
-	# Smooth 40-sided moulded nose shell; rounded tip and broad rear shoulder.
+	# Rounded Nassau/nose assembly: circular leading profile, smooth shoulders,
+	# broad rear section and a closed front cap. Forward is local -Z.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rings := 24
-	var sides := 40
+	var rings := 32
+	var sides := 48
 	for ring in range(rings):
 		var t := float(ring) / float(rings - 1)
-		var z := lerpf(-1.57, -0.43, t)
-		var envelope := pow(maxf(0.001, sin(PI * (0.08 + t * 0.84))), 0.62)
-		var rx := 0.47 * envelope
-		var ry := 0.245 * envelope
-		var center_y := 0.245 + 0.025 * sin(t * PI)
+		var z := lerpf(-1.48, -0.42, t)
+		var eased := smoothstep(0.0, 1.0, t)
+		var rx := lerpf(0.13, 0.455, eased) * (1.0 - 0.08 * t)
+		var ry := lerpf(0.105, 0.245, eased) * (1.0 - 0.05 * t)
+		# A slight shoulder taper at the rear blends into the steering column/Nassau panel.
+		var shoulder := 1.0 - 0.10 * smoothstep(0.82, 1.0, t)
+		rx *= shoulder
+		ry *= shoulder
+		var cy := 0.245 + 0.035 * sin(t * PI)
 		for side in range(sides):
 			var angle := TAU * float(side) / float(sides)
 			var x := cos(angle) * rx
-			var y := center_y + sin(angle) * ry
-			var color := Color(0.78, 0.025, 0.025)
-			if t > 0.20 and t < 0.27:
-				color = Color(0.91, 0.91, 0.85)
-			elif t > 0.29 and t < 0.34:
-				color = Color(0.98, 0.76, 0.035)
-			elif t > 0.36 and t < 0.40:
-				color = Color(0.91, 0.91, 0.85)
-			st.set_color(color)
+			var y := cy + sin(angle) * ry
+			var colour := Color(0.78, 0.025, 0.025)
+			if t > 0.24 and t < 0.29:
+				colour = Color(0.91, 0.91, 0.85)
+			elif t > 0.31 and t < 0.35:
+				colour = Color(0.98, 0.76, 0.035)
+			st.set_color(colour)
 			st.add_vertex(Vector3(x, y, z))
 	for ring in range(rings - 1):
 		for side in range(sides):
 			var next_side := (side + 1) % sides
 			var a := ring * sides + side
 			var b := ring * sides + next_side
-			var d := (ring + 1) * sides + side
-			var e := (ring + 1) * sides + next_side
-			st.add_index(a)
-			st.add_index(d)
-			st.add_index(b)
-			st.add_index(b)
-			st.add_index(d)
-			st.add_index(e)
+			var c := (ring + 1) * sides + side
+			var d := (ring + 1) * sides + next_side
+			st.add_index(a); st.add_index(c); st.add_index(b)
+			st.add_index(b); st.add_index(c); st.add_index(d)
 	st.generate_normals()
 	var nose := MeshInstance3D.new()
 	nose.mesh = st.commit()
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
 	material.roughness = 0.34
-	material.metallic = 0.04
+	material.metallic = 0.025
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	nose.material_override = material
 	parent.add_child(nose)
@@ -921,31 +917,30 @@ func _build_driver_model() -> void:
 	_rod(d, Vector3(0.0, 0.94, 0.145), Vector3(0.0, 0.70, 0.145), 0.012, silver)
 	_rod(d, Vector3(-0.30, 0.57, 0.20), Vector3(0.30, 0.57, 0.20), 0.014, white)
 	_torus(d, Vector3(0.0, 0.94, 0.27), 0.16, 0.018, suit_dark)
-	# Full-size aerodynamic kart helmet: rounded shell, lower chin bar, dark visor,
-	# visor seal, side pivots, crown stripe and moulded ventilation details.
-	_sphere(d, Vector3(0.0, 1.19, 0.205), Vector3(0.405, 0.455, 0.405), white)
-	_sphere(d, Vector3(0.0, 1.065, -0.005), Vector3(0.335, 0.205, 0.305), white)
-	_sphere(d, Vector3(0.0, 1.075, -0.115), Vector3(0.285, 0.125, 0.19), suit_dark)
-	# Visor is a broad, forward-facing smoked shield with a slight wrap around the shell.
-	_sphere(d, Vector3(0.0, 1.225, -0.055), Vector3(0.355, 0.185, 0.105), visor)
-	_rod(d, Vector3(-0.31, 1.285, -0.055), Vector3(0.31, 1.285, -0.055), 0.012, Color(0.46, 0.61, 0.68))
-	# Chin vent and lower rubber aperture.
-	_sphere(d, Vector3(0.0, 1.015, -0.105), Vector3(0.205, 0.045, 0.035), black)
+	# Full-face helmet shell encloses the complete head, including the rear skull and jaw.
+	# The visor aperture is cut visually by a dark inset shield, not a floating face plate.
+	_sphere(d, Vector3(0.0, 1.205, 0.205), Vector3(0.425, 0.47, 0.425), white)
+	_sphere(d, Vector3(0.0, 1.105, -0.015), Vector3(0.355, 0.255, 0.335), white)
+	_sphere(d, Vector3(0.0, 1.025, -0.045), Vector3(0.285, 0.145, 0.245), white)
+	# Face opening and broad wraparound visor on the forward (-Z) side.
+	_sphere(d, Vector3(0.0, 1.235, -0.115), Vector3(0.354, 0.172, 0.075), visor)
+	_rod(d, Vector3(-0.315, 1.315, -0.105), Vector3(0.315, 1.315, -0.105), 0.012, Color(0.52, 0.65, 0.70))
+	# Distinct lower chin bar and rubber seal close the opening beneath the visor.
+	_sphere(d, Vector3(0.0, 1.045, -0.16), Vector3(0.255, 0.095, 0.105), white)
+	_box(d, Vector3(0.0, 1.025, -0.252), Vector3(0.22, 0.035, 0.025), black)
 	for vent in range(4):
-		_box(d, Vector3(-0.075 + float(vent) * 0.05, 1.02, -0.145), Vector3(0.018, 0.012, 0.012), silver)
-	# Crown centre stripe and paired crown vents.
-	_rod(d, Vector3(0.0, 1.61, 0.18), Vector3(0.0, 1.48, -0.02), 0.027, suit)
-	_rod(d, Vector3(0.0, 1.48, -0.02), Vector3(0.0, 1.39, -0.105), 0.022, suit)
+		_box(d, Vector3(-0.075 + float(vent) * 0.05, 1.035, -0.27), Vector3(0.018, 0.012, 0.012), silver)
+	# Crown ridge, intake vents, visor hinges and side pods.
+	_rod(d, Vector3(0.0, 1.64, 0.19), Vector3(0.0, 1.53, -0.005), 0.026, suit)
+	_rod(d, Vector3(0.0, 1.53, -0.005), Vector3(0.0, 1.43, -0.12), 0.022, suit)
 	for side in [-1.0, 1.0]:
-		_sphere(d, Vector3(side * 0.365, 1.19, 0.18), Vector3(0.055, 0.145, 0.12), suit_dark)
-		_cylinder(d, Vector3(side * 0.365, 1.20, 0.12), Vector3(0.075, 0.075, 0.045), silver)
-		_sphere(d, Vector3(side * 0.375, 1.20, 0.12), Vector3(0.042, 0.042, 0.018), black)
-		_box(d, Vector3(side * 0.15, 1.405, 0.16), Vector3(0.07, 0.025, 0.10), suit_dark)
-		_box(d, Vector3(side * 0.12, 1.31, 0.43), Vector3(0.075, 0.025, 0.045), suit_dark)
-	# Visor hinge covers and shell lower trim.
-	_rod(d, Vector3(-0.31, 1.20, -0.02), Vector3(-0.30, 1.10, -0.04), 0.018, silver)
-	_rod(d, Vector3(0.31, 1.20, -0.02), Vector3(0.30, 1.10, -0.04), 0.018, silver)
-	_rod(d, Vector3(-0.29, 1.055, 0.02), Vector3(0.29, 1.055, 0.02), 0.014, suit_dark)
+		_sphere(d, Vector3(side * 0.39, 1.20, 0.18), Vector3(0.055, 0.14, 0.12), suit_dark)
+		_cylinder(d, Vector3(side * 0.375, 1.22, 0.105), Vector3(0.075, 0.075, 0.04), silver)
+		_sphere(d, Vector3(side * 0.38, 1.22, 0.08), Vector3(0.04, 0.04, 0.02), black)
+		_box(d, Vector3(side * 0.14, 1.43, 0.15), Vector3(0.065, 0.025, 0.09), suit_dark)
+		_box(d, Vector3(side * 0.12, 1.32, 0.47), Vector3(0.07, 0.025, 0.045), suit_dark)
+		_rod(d, Vector3(side * 0.31, 1.24, -0.08), Vector3(side * 0.30, 1.13, -0.11), 0.018, silver)
+	_rod(d, Vector3(-0.30, 1.075, 0.02), Vector3(0.30, 1.075, 0.02), 0.014, suit_dark)
 	# Separate safety harness over the suit.
 	_rod(d, Vector3(-0.19, 0.91, 0.12), Vector3(0.0, 0.53, 0.18), 0.035, white)
 	_rod(d, Vector3(0.19, 0.91, 0.12), Vector3(0.0, 0.53, 0.18), 0.035, white)
@@ -1016,6 +1011,8 @@ func _torus(parent: Node3D, pos: Vector3, radius: float, thickness: float, color
 
 func _update_kart_visuals() -> void:
 	# Rotate complete wheel assemblies and steer the front kingpins together.
+	if steering_wheel_visual != null:
+		steering_wheel_visual.rotation.z = -kart.steering_visual * 0.72
 	for wheel in wheel_visuals:
 		wheel.rotation.x = kart.wheel_spin
 	for wheel in front_wheel_visuals:
