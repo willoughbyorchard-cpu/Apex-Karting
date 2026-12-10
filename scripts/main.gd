@@ -122,6 +122,7 @@ func _create_track() -> void:
 	road.position.y = 0.025
 	add_child(road)
 	_add_track_edges()
+	_add_track_aprons()
 	_add_kerbs()
 	_add_start_line()
 	_add_paddock()
@@ -188,22 +189,71 @@ func _add_ribbon(inner: Array[Vector3], outer: Array[Vector3], color: Color) -> 
 	mesh_instance.material_override = material
 	add_child(mesh_instance)
 
-func _add_kerbs() -> void:
-	var section := 0
-	for i in range(0, track_points.size(), 3):
-		for sign_side in [-1.0, 1.0]:
+func _add_track_aprons() -> void:
+	# Broad, slightly lighter paved runoff beyond the racing surface.
+	for side_sign in [-1.0, 1.0]:
+		var inner: Array[Vector3] = []
+		var outer: Array[Vector3] = []
+		for i in range(track_points.size()):
 			var p := track_points[i]
 			var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
-			var side := Vector3(-tangent.z, 0.0, tangent.x) * sign_side
-			var kerb := MeshInstance3D.new()
-			var mesh := BoxMesh.new()
-			mesh.size = Vector3(1.05, 0.075, 0.62)
-			kerb.mesh = mesh
-			kerb.position = p + side * (TRACK_WIDTH * 0.5 + 0.20) + Vector3.UP * 0.075
-			kerb.rotation.y = atan2(tangent.x, tangent.z)
-			kerb.material_override = _mat(Color(0.84, 0.08, 0.055) if section % 2 == 0 else Color(0.93, 0.93, 0.88))
-			add_child(kerb)
-		section += 1
+			var side := Vector3(-tangent.z, 0.0, tangent.x) * side_sign
+			inner.append(p + side * (TRACK_WIDTH * 0.5 + 0.16) + Vector3.UP * 0.012)
+			outer.append(p + side * (TRACK_WIDTH * 0.5 + 3.2) + Vector3.UP * 0.008)
+		_add_ribbon(inner, outer, Color(0.22, 0.235, 0.24))
+
+func _add_kerbs() -> void:
+	# Raised red/white kerb strips follow the circuit curvature instead of
+	# using disconnected rectangular blocks. Kerbs are limited to cornering zones.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var painted_segments := 0
+	for i in range(track_points.size()):
+		var prev_dir := (track_points[i] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
+		var next_dir := (track_points[(i + 1) % track_points.size()] - track_points[i]).normalized()
+		var turn_amount := absf(atan2(prev_dir.cross(next_dir).y, prev_dir.dot(next_dir)))
+		if turn_amount < 0.012:
+			continue
+		var p := track_points[i]
+		var tangent := (prev_dir + next_dir).normalized()
+		var side := Vector3(-tangent.z, 0.0, tangent.x)
+		var next_p := track_points[(i + 1) % track_points.size()]
+		var next_tangent := (track_points[(i + 2) % track_points.size()] - p).normalized()
+		var next_side := Vector3(-next_tangent.z, 0.0, next_tangent.x)
+		for sign_side in [-1.0, 1.0]:
+			var inner_a := p + side * sign_side * (TRACK_WIDTH * 0.5 + 0.08) + Vector3.UP * 0.035
+			var outer_a := p + side * sign_side * (TRACK_WIDTH * 0.5 + 0.92) + Vector3.UP * 0.075
+			var inner_b := next_p + next_side * sign_side * (TRACK_WIDTH * 0.5 + 0.08) + Vector3.UP * 0.035
+			var outer_b := next_p + next_side * sign_side * (TRACK_WIDTH * 0.5 + 0.92) + Vector3.UP * 0.075
+			var stripe_color := Color(0.86, 0.055, 0.045) if int(i / 3) % 2 == 0 else Color(0.94, 0.93, 0.87)
+			st.set_color(stripe_color)
+			st.set_normal(Vector3.UP)
+			st.add_vertex(inner_a)
+			st.set_color(stripe_color)
+			st.set_normal(Vector3.UP)
+			st.add_vertex(outer_a)
+			st.set_color(stripe_color)
+			st.set_normal(Vector3.UP)
+			st.add_vertex(inner_b)
+			st.set_color(stripe_color)
+			st.set_normal(Vector3.UP)
+			st.add_vertex(outer_a)
+			st.set_color(stripe_color)
+			st.set_normal(Vector3.UP)
+			st.add_vertex(outer_b)
+			st.set_color(stripe_color)
+			st.set_normal(Vector3.UP)
+			st.add_vertex(inner_b)
+			painted_segments += 1
+	if painted_segments > 0:
+		var kerb := MeshInstance3D.new()
+		kerb.mesh = st.commit()
+		var material := StandardMaterial3D.new()
+		material.vertex_color_use_as_albedo = true
+		material.roughness = 0.82
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		kerb.material_override = material
+		add_child(kerb)
 
 func _add_start_line() -> void:
 	var p := track_points[0]
