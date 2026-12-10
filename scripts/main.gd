@@ -129,6 +129,7 @@ func _create_track() -> void:
 	road.position.y = 0.025
 	add_child(road)
 	_add_track_edges()
+	_add_rubbered_racing_line()
 	_add_track_aprons()
 	_add_gravel_traps()
 	_add_kerbs()
@@ -196,6 +197,27 @@ func _add_ribbon(inner: Array[Vector3], outer: Array[Vector3], color: Color) -> 
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mesh_instance.material_override = material
 	add_child(mesh_instance)
+
+
+func _add_rubbered_racing_line() -> void:
+	# Subtle darkened rubber line, offset toward the inside of each bend.
+	var inner: Array[Vector3] = []
+	var outer: Array[Vector3] = []
+	for i in range(track_points.size()):
+		var prev := track_points[(i - 1 + track_points.size()) % track_points.size()]
+		var p := track_points[i]
+		var nxt := track_points[(i + 1) % track_points.size()]
+		var prev_dir := (p - prev).normalized()
+		var next_dir := (nxt - p).normalized()
+		var turn := atan2(prev_dir.cross(next_dir).y, prev_dir.dot(next_dir))
+		var tangent := (prev_dir + next_dir).normalized()
+		var side := Vector3(-tangent.z, 0.0, tangent.x)
+		var inside_offset := -signf(turn) * minf(absf(turn) * 8.0, 0.72)
+		var centre := p + side * inside_offset + Vector3.UP * 0.048
+		inner.append(centre - side * 0.30)
+		outer.append(centre + side * 0.30)
+	_add_ribbon(inner, outer, Color(0.035, 0.037, 0.040))
+
 
 func _add_track_aprons() -> void:
 	# Broad, slightly lighter paved runoff beyond the racing surface.
@@ -942,28 +964,43 @@ func _add_circuit_infrastructure() -> void:
 	_add_pit_lane_and_garage_detail()
 
 func _add_safety_barriers() -> void:
+	# Armco-style rails on exposed sections, backed by upright tyre stacks at
+	# the corner impact zones rather than one continuous wall of grey boxes.
 	for side_sign in [-1.0, 1.0]:
 		for i in range(0, track_points.size(), 7):
 			var p := track_points[i]
-			var tangent := (track_points[(i + 1) % track_points.size()] - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
+			var prev_dir := (p - track_points[(i - 1 + track_points.size()) % track_points.size()]).normalized()
+			var next_dir := (track_points[(i + 1) % track_points.size()] - p).normalized()
+			var tangent := (prev_dir + next_dir).normalized()
 			var side := Vector3(-tangent.z, 0.0, tangent.x) * side_sign
-			var barrier := MeshInstance3D.new()
-			var mesh := BoxMesh.new()
-			mesh.size = Vector3(0.42, 0.72, 9.8)
-			barrier.mesh = mesh
-			barrier.position = p + side * (TRACK_WIDTH * 0.5 + 9.8) + Vector3.UP * 0.36
-			barrier.rotation.y = atan2(tangent.x, tangent.z)
-			barrier.material_override = _mat(Color(0.72, 0.74, 0.75), 0.62)
-			add_child(barrier)
-			# Dark lower impact strip makes the barrier read as a real assembly.
-			var lower := MeshInstance3D.new()
-			var lower_mesh := BoxMesh.new()
-			lower_mesh.size = Vector3(0.44, 0.16, 9.82)
-			lower.mesh = lower_mesh
-			lower.position = barrier.position + Vector3.UP * -0.22
-			lower.rotation = barrier.rotation
-			lower.material_override = _mat(Color(0.12, 0.14, 0.16), 0.8)
-			add_child(lower)
+			var turn := absf(atan2(prev_dir.cross(next_dir).y, prev_dir.dot(next_dir)))
+			var barrier_pos := p + side * (TRACK_WIDTH * 0.5 + 10.2)
+			if turn > 0.012:
+				for tyre_index in range(4):
+					var along := (float(tyre_index) - 1.5) * 0.82
+					var tyre_pos := barrier_pos + tangent * along
+					_add_upright_tyre(tyre_pos + Vector3.UP * 0.38, side)
+					_add_upright_tyre(tyre_pos + Vector3.UP * 0.72, side)
+			else:
+				var rail := MeshInstance3D.new()
+				var rail_mesh := BoxMesh.new()
+				rail_mesh.size = Vector3(0.22, 0.42, 9.8)
+				rail.mesh = rail_mesh
+				rail.position = barrier_pos + Vector3.UP * 0.50
+				rail.rotation.y = atan2(tangent.x, tangent.z)
+				rail.material_override = _mat(Color(0.58, 0.62, 0.64), 0.56)
+				add_child(rail)
+
+func _add_upright_tyre(pos: Vector3, outward: Vector3) -> void:
+	var tyre := MeshInstance3D.new()
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = 0.27
+	mesh.outer_radius = 0.43
+	tyre.mesh = mesh
+	tyre.position = pos
+	tyre.rotation.y = atan2(outward.x, outward.z)
+	tyre.material_override = _mat(Color(0.018, 0.020, 0.022), 0.98)
+	add_child(tyre)
 
 func _add_perimeter_fence() -> void:
 	for side_sign in [-1.0, 1.0]:
