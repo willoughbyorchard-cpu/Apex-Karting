@@ -28,10 +28,18 @@ var _previous_kart_position: Vector3 = Vector3.ZERO
 var _start_line_armed := false
 var lap_label: Label
 var best_lap_label: Label
+var telemetry_label: Label
 var camera_yaw_offset := 0.0
 var camera_height_offset := 0.0
 var _visual_roll := 0.0
 var _visual_pitch := 0.0
+var telemetry_active := false
+var telemetry_file: FileAccess
+var telemetry_elapsed := 0.0
+var telemetry_sample_accumulator := 0.0
+var telemetry_flush_accumulator := 0.0
+var telemetry_path := ""
+const TELEMETRY_SAMPLE_INTERVAL := 0.05
 const TRACK_WIDTH := 8.0
 
 func _ready() -> void:
@@ -51,6 +59,7 @@ func _process(delta: float) -> void:
 	_update_camera(delta)
 	_update_kart_visuals()
 	_update_hud()
+	_update_telemetry(delta)
 	if Input.is_key_pressed(KEY_R):
 		kart.reset_vehicle(_starting_transform())
 		_previous_kart_position = kart.global_position
@@ -95,8 +104,89 @@ func _update_lap_timing(delta: float) -> void:
 		if best_lap <= 0.0 or last_lap < best_lap:
 			best_lap = last_lap
 		lap_elapsed = 0.0
+		_write_telemetry_event("LAP_COMPLETE")
 	_previous_kart_position = kart.global_position
 
+
+func _toggle_telemetry() -> void:
+	if telemetry_active:
+		_close_telemetry()
+		return
+	var directory := "user://telemetry"
+	var absolute_directory := ProjectSettings.globalize_path(directory)
+	var make_directory_error := DirAccess.make_dir_recursive_absolute(absolute_directory)
+	if make_directory_error != OK and make_directory_error != ERR_ALREADY_EXISTS:
+		push_error("Could not create telemetry folder: " + error_string(make_directory_error))
+		return
+	var stamp := Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
+	telemetry_path = directory + "/apex_telemetry_" + stamp + ".csv"
+	telemetry_file = FileAccess.open(telemetry_path, FileAccess.WRITE)
+	if telemetry_file == null:
+		push_error("Could not open telemetry file: " + error_string(FileAccess.get_open_error()))
+		return
+	telemetry_file.store_line("elapsed_s,lap,event,x_m,y_m,z_m,speed_kmh,engine_rpm,throttle_pct,brake_pct,steer_input,lateral_g,longitudinal_g,front_slip_deg,rear_slip_deg,rear_lockup,tyre_fl_c,tyre_fr_c,tyre_rl_c,tyre_rr_c")
+	telemetry_elapsed = 0.0
+	telemetry_sample_accumulator = 0.0
+	telemetry_flush_accumulator = 0.0
+	telemetry_active = true
+	telemetry_file.flush()
+	print("Apex telemetry recording: ", telemetry_path)
+
+func _close_telemetry() -> void:
+	if not telemetry_active and telemetry_file == null:
+		return
+	if telemetry_file != null:
+		telemetry_file.flush()
+		telemetry_file.close()
+		telemetry_file = null
+	telemetry_active = false
+	print("Apex telemetry saved: ", telemetry_path)
+
+func _update_telemetry(delta: float) -> void:
+	if not telemetry_active or telemetry_file == null:
+		return
+	telemetry_elapsed += delta
+	telemetry_sample_accumulator += delta
+	if telemetry_sample_accumulator < TELEMETRY_SAMPLE_INTERVAL:
+		return
+	telemetry_sample_accumulator = fmod(telemetry_sample_accumulator, TELEMETRY_SAMPLE_INTERVAL)
+	telemetry_flush_accumulator += delta
+	_write_telemetry_event("SAMPLE")
+	if telemetry_file != null and telemetry_flush_accumulator >= 5.0:
+		telemetry_file.flush()
+		telemetry_flush_accumulator = 0.0
+
+func _write_telemetry_event(event_name: String) -> void:
+	if not telemetry_active or telemetry_file == null or kart == null:
+		return
+	var position: Vector3 = kart.global_position
+	var values := [
+		"%.4f" % telemetry_elapsed,
+		str(lap_count + (1 if event_name == "SAMPLE" else 0)),
+		event_name,
+		"%.4f" % position.x,
+		"%.4f" % position.y,
+		"%.4f" % position.z,
+		"%.3f" % (kart.speed_mps * 3.6),
+		"%.1f" % kart.engine_rpm,
+		"%.2f" % (kart.throttle_input * 100.0),
+		"%.2f" % (kart.brake_input * 100.0),
+		"%.4f" % kart.steer_input,
+		"%.4f" % kart.lateral_g,
+		"%.4f" % kart.longitudinal_g,
+		"%.3f" % rad_to_deg(kart.front_slip_angle),
+		"%.3f" % rad_to_deg(kart.rear_slip_angle),
+		"%.4f" % kart.rear_lockup,
+		"%.2f" % kart.tyre_fl_temp,
+		"%.2f" % kart.tyre_fr_temp,
+		"%.2f" % kart.tyre_rl_temp,
+		"%.2f" % kart.tyre_rr_temp
+	]
+	telemetry_file.store_line(",".join(values))
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_close_telemetry()
 
 func _create_world() -> void:
 	var world := WorldEnvironment.new()
@@ -1212,7 +1302,9 @@ func _update_camera(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_Q:
+		if event.keycode == KEY_F8:
+			_toggle_telemetry()
+		elif event.keycode == KEY_Q:
 			camera_yaw_offset = clampf(camera_yaw_offset - deg_to_rad(5.0), deg_to_rad(-45.0), deg_to_rad(45.0))
 		elif event.keycode == KEY_E:
 			camera_yaw_offset = clampf(camera_yaw_offset + deg_to_rad(5.0), deg_to_rad(-45.0), deg_to_rad(45.0))
@@ -1243,6 +1335,7 @@ func _create_hud() -> void:
 	session_label = _label(left_col, "SESSION   00:00.000", 13)
 	lap_label = _label(left_col, "LAP  0   00:00.000", 14)
 	best_lap_label = _label(left_col, "BEST  --:--.---", 13)
+	telemetry_label = _label(left_col, "TELEMETRY  OFF  [F8]", 12)
 	var right_panel := PanelContainer.new()
 	right_panel.anchor_left = 1.0
 	right_panel.anchor_right = 1.0
@@ -1264,7 +1357,7 @@ func _create_hud() -> void:
 		right_col.add_child(bar)
 		tyre_bars.append(bar)
 	var controls := Label.new()
-	controls.text = "W / ↑ THROTTLE     S / ↓ BRAKE\nA / ← LEFT       D / → RIGHT       R RESET\nQ/E CAMERA ANGLE   PGUP/PGDN HEIGHT   HOME RESET CAM\n1 KART ONLY   2 DRIVER ONLY   3 BOTH"
+	controls.text = "W / ↑ THROTTLE     S / ↓ BRAKE\nA / ← LEFT       D / → RIGHT       R RESET\nQ/E CAMERA ANGLE   PGUP/PGDN HEIGHT   HOME RESET CAM\nF8 TELEMETRY RECORD   1 KART   2 DRIVER   3 BOTH"
 	controls.position = Vector2(22, -54)
 	controls.anchor_top = 1.0
 	controls.anchor_bottom = 1.0
@@ -1286,6 +1379,7 @@ func _update_hud() -> void:
 	lap_label.text = "LAP %02d   %02d:%02d.%03d" % [lap_count + 1, int(lap_elapsed) / 60, int(lap_elapsed) % 60, int(fmod(lap_elapsed, 1.0) * 1000.0)]
 	if best_lap > 0.0:
 		best_lap_label.text = "BEST  %02d:%02d.%03d" % [int(best_lap) / 60, int(best_lap) % 60, int(fmod(best_lap, 1.0) * 1000.0)]
+	telemetry_label.text = "TELEMETRY  REC  [F8]" if telemetry_active else "TELEMETRY  OFF  [F8]"
 	var temps := [kart.tyre_fl_temp, kart.tyre_fr_temp, kart.tyre_rl_temp, kart.tyre_rr_temp]
 	var names := ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"]
 	for i in range(4):
